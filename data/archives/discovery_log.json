@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-21T21:10:00Z",
+  "updatedAt": "2026-12-21T22:25:00Z",
   "entries": [
     {
       "date": "2026-12-01",
@@ -2778,6 +2778,43 @@
       "url": "https://cagisonline.hamilton-co.org/arcgis/rest/services/Basemaps",
       "status": "rejected",
       "reason": "CAGIS Cincinnati 1996/2001 singleFused caches visually caught with baked-in orange street-centerline overlays and yellow county masks; Croatia DGU DOF68 requires institutional authKey (anonymous WMS serves modern DOF only); Slovakia TUZVO 1950 orthophoto is commercially licensed without open WMS; Brazil Arquivo Nacional Commons yielded 0/50 pre-2005 photos (mostly undated Portuguese document scans collapsing onto 8 coordinates); Spokane WA Imagery (2024–2026) and Lane County OR AirPhotos (2011–2025) are modern only; Burnaby 1948/1950/1959/1960-64/2002/2004 returned blank frames; Espoo/Turku/Waterloo/Surrey/Madrid/Liguria/LOJIC/Omaha/Pittsburgh/Dane WI/Broward FL failed TLS verification or timed out."
+    },
+    {
+      "date": "2026-12-21",
+      "name": "IDE Uruguay (IGM) — 1966 Nationwide Historical Aerial Survey of Uruguay",
+      "slug": "uruguay1966",
+      "url": "https://visualizador.ide.uy/",
+      "status": "added",
+      "geolocatedCount": 619,
+      "uniqueLocationCount": 619,
+      "notes": "1966–1967 Mosaico Nacional (Vuelo Fotogramétrico 1:40,000, IGM / Sofratop) across 46 Uruguayan cities, ports, beaches & UNESCO heritage sites (Montevideo, Colonia del Sacramento, Punta del Este, Maldonado, Piriápolis, Salto, Paysandú, Fray Bentos, Mercedes, Rivera, Tacuarembó, Melo & Rocha) via IDE Uruguay public GeoServer WMS (ortofoto_1966). 24/24 Chromium loads verified and visually inspected."
+    },
+    {
+      "date": "2026-12-21",
+      "name": "LGL Baden-Württemberg — Historic Aerial Orthophotos (1950–1999, Germany)",
+      "slug": "bwaerials",
+      "url": "https://www.lgl-bw.de/Produkte/OpenData/",
+      "status": "added",
+      "geolocatedCount": 1330,
+      "uniqueLocationCount": 295,
+      "notes": "Five decades of open-data (dl-de/by-2-0) statewide historical aerial orthophotos spanning 1950–1999 across 22 Baden-Württemberg cities & landmarks (Stuttgart, Heidelberg, Freiburg, Karlsruhe, Mannheim, Ulm, Konstanz, Tübingen, Heilbronn, Baden-Baden, Esslingen, Ludwigsburg & Lake Constance) via LGL-BW public OGC WMS. 40/40 Chromium loads verified and visually inspected."
+    },
+    {
+      "date": "2026-12-21",
+      "name": "ČÚZK Czechia — Archival Nationwide Orthophotos (1998–2004)",
+      "slug": "cuzkczechia",
+      "url": "https://geoportal.cuzk.gov.cz/",
+      "status": "added",
+      "geolocatedCount": 718,
+      "uniqueLocationCount": 425,
+      "notes": "Two turn-of-the-millennium nationwide archival orthophoto cycles (1998–2001 B&W & 2002–2004 color; zero overlap with CENIA 1950s) published under CC BY 4.0 across 29 Czech cities & UNESCO towns (Prague, Ostrava, Plzeň, Olomouc, Liberec, České Budějovice, Hradec Králové, Pardubice, Karlovy Vary, Český Krumlov, Kutná Hora, Zlín & Telč) via ČÚZK Geoportal WMS. 24/24 Chromium loads verified and visually inspected."
+    },
+    {
+      "date": "2026-12-21",
+      "name": "Turn 33 Rejected Candidates (Japan Search SPARQL other providers, Brasília IDE/DF, Recife BR, Swiss Cantons Solothurn/Aargau/Basel-Landschaft, Canada BC/ON/QC cities, NZ Christchurch/Dunedin/Queenstown, AU Gold Coast/Hobart, US County GIS endpoints)",
+      "url": "https://jpsearch.go.jp/rdf/sparql",
+      "status": "rejected",
+      "reason": "Japan Search SPARQL returned only Aomori Prefecture (already integrated) with >=250 CC-licensed geolocated photos/postcards; Brasília IDE/DF, Coquitlam, New Westminster, Nanaimo, Gatineau, Dunedin, Gold Coast, Hobart, Henderson NC & Santa Barbara CA failed DNS; Recife, Basel-Landschaft, North Vancouver, Thunder Bay, Collin TX, Fresno CA & Whatcom WA timed out; Solothurn, Aargau, CRD Victoria, Christchurch, Queenstown, Cabarrus NC, Tarrant TX, Ventura CA & Richland SC failed strict Python TLS verification; Kitchener/Sudbury/College Station/Cobb/Tulsa returned HTTP 404/500/502; Gwinnett GA, Bexar TX & Deschutes OR exposed no historical aerial folders."
     }
   ]
 }

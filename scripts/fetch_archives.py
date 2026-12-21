@@ -31149,6 +31149,384 @@ def build_puglia1997(out_dir: Path, raw_cache: Path | None) -> dict:
     return write_archive(out_dir, payload)
 
 
+# 237. IDE Uruguay (IGM) — 1966 Nationwide Historical Aerial Survey of Uruguay
+UY_WMS_BASE = "https://mapas.ide.uy/geoserver-raster/ortofotos/ows"
+_URUGUAY_HUBS = [
+    (-34.9065, -56.2065, "Montevideo Ciudad Vieja & Port, Uruguay", 1),
+    (-34.9000, -56.1850, "Montevideo Centro & Cordón, Uruguay", 2),
+    (-34.8944, -56.1528, "Estadio Centenario & Parque Batlle, Montevideo, Uruguay", 2),
+    (-34.9040, -56.1450, "Pocitos & Buceo, Montevideo, Uruguay", 1),
+    (-34.8840, -56.2560, "Cerro de Montevideo, Uruguay", 1),
+    (-34.8800, -56.0650, "Carrasco & Malvín, Montevideo, Uruguay", 1),
+    (-34.8610, -56.2040, "El Prado & Paso Molino, Montevideo, Uruguay", 2),
+    (-34.8350, -56.1550, "Maroñas & Hipódromo, Montevideo, Uruguay", 2),
+    (-34.7300, -56.2200, "Las Piedras & La Paz, Canelones, Uruguay", 2),
+    (-34.5228, -56.2778, "Canelones Historic Center, Uruguay", 2),
+    (-34.7650, -55.7580, "Atlántida & Parque del Plata, Canelones, Uruguay", 1),
+    (-34.4680, -57.8440, "Colonia del Sacramento UNESCO Quarter, Uruguay", 1),
+    (-34.0000, -58.2840, "Carmelo & Arroyo de las Vacas, Colonia, Uruguay", 2),
+    (-34.3160, -57.2330, "Nueva Helvecia, Colonia, Uruguay", 2),
+    (-34.9600, -54.9460, "Punta del Este Peninsula & Port, Maldonado, Uruguay", 1),
+    (-34.9060, -54.9560, "Maldonado Historic Center, Uruguay", 2),
+    (-34.7910, -54.9180, "San Carlos Historic Center, Maldonado, Uruguay", 2),
+    (-34.8550, -55.2760, "Piriápolis & Cerro San Antonio, Maldonado, Uruguay", 1),
+    (-31.3880, -57.9550, "Salto & Uruguay River Waterfront, Uruguay", 2),
+    (-32.3210, -58.0700, "Paysandú Historic Center & Port, Uruguay", 2),
+    (-33.1280, -58.3020, "Fray Bentos UNESCO Industrial Quarter, Río Negro, Uruguay", 2),
+    (-33.2520, -58.0300, "Mercedes & Río Negro Waterfront, Soriano, Uruguay", 2),
+    (-33.5300, -58.2170, "Dolores & San Salvador River, Soriano, Uruguay", 2),
+    (-30.9050, -55.5500, "Rivera & Santana do Livramento Border, Uruguay", 2),
+    (-30.4000, -56.4660, "Artigas & Cuareim River, Uruguay", 2),
+    (-31.7140, -55.9810, "Tacuarembó Historic Center, Uruguay", 2),
+    (-32.3700, -54.1670, "Melo, Cerro Largo, Uruguay", 2),
+    (-33.2330, -54.3830, "Treinta y Tres & Olimar River, Uruguay", 2),
+    (-34.3760, -55.2380, "Minas & Sierras de Minas, Lavalleja, Uruguay", 2),
+    (-34.0950, -56.2140, "Florida & Santa Lucía Chico, Uruguay", 2),
+    (-34.3370, -56.7130, "San José de Mayo Historic Center, Uruguay", 2),
+    (-33.3800, -56.5230, "Durazno & Yí River, Uruguay", 2),
+    (-33.5160, -56.8990, "Trinidad, Flores, Uruguay", 2),
+    (-34.4830, -54.3330, "Rocha Historic Center, Uruguay", 2),
+    (-32.7890, -56.5170, "Paso de los Toros & Río Negro Dam, Uruguay", 2),
+    (-34.7170, -55.9580, "Pando Historic Center, Canelones, Uruguay", 2),
+    (-34.4530, -56.3910, "Santa Lucía & River Bridge, Canelones, Uruguay", 2),
+    (-34.4320, -57.4410, "Juan Lacaze Port & Industrial Town, Colonia, Uruguay", 1),
+    (-34.3160, -57.3500, "Rosario Historic Center, Colonia, Uruguay", 2),
+    (-30.2590, -57.5990, "Bella Unión & Triple Frontier, Artigas, Uruguay", 1),
+    (-33.6970, -53.4610, "Chuy & Brazilian Border, Rocha, Uruguay", 1),
+    (-34.1980, -53.8590, "Castillos, Rocha, Uruguay", 1),
+    (-32.6980, -57.6270, "Young Historic Center, Río Negro, Uruguay", 2),
+    (-34.6330, -56.6190, "Libertad, San José, Uruguay", 1),
+    (-33.7330, -56.3330, "Sarandí Grande, Florida, Uruguay", 1),
+    (-33.3330, -55.6330, "Sarandí del Yí, Durazno, Uruguay", 1),
+]
+
+
+def build_uruguay1966(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[237/239] Building IDE Uruguay (IGM) — 1966 Nationwide Historical Aerial Survey...", flush=True)
+    cache_file = (raw_cache / "uruguay1966_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_merc3857_hub_cells(_URUGUAY_HUBS, half_m=680.0, step_mult=2.25)
+        print(f"    [Uruguay 1966] Built {len(cells):,} candidate EPSG:3857 cells across {len(_URUGUAY_HUBS)} Uruguayan cities...", flush=True)
+        rows = []
+
+        def _chk_uy(c):
+            cid, lat, lng, place, bb = c
+            if not (-35.05 <= lat <= -30.05 and -58.50 <= lng <= -53.05):
+                return None
+            u = (
+                f"{UY_WMS_BASE}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap"
+                f"&LAYERS=ortofoto_1966&STYLES=&CRS=EPSG:3857"
+                f"&BBOX={bb}&WIDTH=96&HEIGHT=96&FORMAT=image%2Fjpeg"
+            )
+            if _probe_export_nonblank(u, max_white=0.05, max_black=0.05, min_std=24.0, timeout=20, retries=2):
+                return {"cid": cid, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+            return None
+
+        ok = 0
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            for res in pool.map(_chk_uy, cells):
+                if res is not None:
+                    rows.append(res)
+                    ok += 1
+        print(f"    [Uruguay 1966] ortofoto_1966: {ok:,}/{len(cells):,} verified frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"uy66_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — 1966 Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · 1966–1967 Nationwide Aerial Photogrammetric Survey (1:40,000, IGM) · IDE Uruguay", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, "1966", 1966, notes, 480, 480, r["bb"], "uy66", None])
+
+    url_rules = {
+        "uy66": {
+            "thumb": f"{UY_WMS_BASE}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ortofoto_1966&STYLES=&CRS=EPSG:3857&BBOX={{v0}}&WIDTH=256&HEIGHT=256&FORMAT=image%2Fjpeg",
+            "preview": f"{UY_WMS_BASE}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ortofoto_1966&STYLES=&CRS=EPSG:3857&BBOX={{v0}}&WIDTH=480&HEIGHT=480&FORMAT=image%2Fjpeg",
+            "full": f"{UY_WMS_BASE}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=ortofoto_1966&STYLES=&CRS=EPSG:3857&BBOX={{v0}}&WIDTH=640&HEIGHT=640&FORMAT=image%2Fjpeg",
+            "page": "https://visualizador.ide.uy/",
+        }
+    }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "uruguay1966",
+        "title": "IDE Uruguay (IGM) — 1966 Nationwide Historical Aerial Survey of Uruguay",
+        "shortTitle": "Uruguay 1966 Nationwide Aerials (IDEUy)",
+        "badge": "UY66",
+        "city": "Uruguay — Montevideo, Colonia del Sacramento, Punta del Este, Maldonado, Piriápolis, Salto, Paysandú, Fray Bentos, Mercedes, Rivera, Tacuarembó & Rocha",
+        "sourceUrl": "https://visualizador.ide.uy/",
+        "publisher": "Infraestructura de Datos Espaciales de Uruguay (IDEUy) & Instituto Geográfico Militar (IGM)",
+        "rights": (
+            "1966–1967 Mosaico Nacional (Vuelo Fotogramétrico 1:40,000, IGM / Sofratop), openly published via "
+            "the Government of Uruguay Spatial Data Infrastructure (IDE Uruguay) public OGC WMS."
+        ),
+        "center": [-33.25, -56.0],
+        "zoom": 7,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 238. LGL Baden-Württemberg — Historic Aerial Orthophotos (1950–1999, Southwest Germany)
+LGL_BW_BASE = "https://owsproxy.lgl-bw.de/owsproxy/ows/WMS_LGL-BW_HIST_DOP_"
+LGL_BW_SURVEYS = [
+    ("bw50", "1950-1959", "1950,1951,1952,1953,1954,1955,1956,1957,1958,1959", "1950s", 1955, "1950s Postwar Historical Aerial Survey (LGL Baden-Württemberg)"),
+    ("bw60", "1960-1969", "1960,1961,1962,1963,1964,1965,1966,1967,1968,1969", "1960s", 1965, "1960s Historical Aerial Orthophoto Survey (LGL Baden-Württemberg)"),
+    ("bw70", "1970-1979", "1970,1971,1972,1973,1974,1975,1976,1977,1978,1979", "1970s", 1975, "1970s Historical Aerial Orthophoto Survey (LGL Baden-Württemberg)"),
+    ("bw80", "1980-1989", "1980,1981,1982,1983,1984,1985,1986,1987,1988,1989", "1980s", 1985, "1980s Historical Aerial Orthophoto Survey (LGL Baden-Württemberg)"),
+    ("bw90", "1990-1999", "1990,1991,1992,1993,1994,1995,1996,1997,1998,1999", "1990s", 1995, "1990s Historical Aerial Orthophoto Survey (LGL Baden-Württemberg)"),
+]
+_BW_HUBS = [
+    (48.7784, 9.1800, "Stuttgart Schlossplatz & Innenstadt, Germany", 2),
+    (48.8050, 9.2150, "Bad Cannstatt & Neckar Valley, Stuttgart, Germany", 1),
+    (49.4122, 8.7100, "Heidelberg Old Town, Castle & Neckar, Germany", 2),
+    (47.9959, 7.8522, "Freiburg im Breisgau Minster & Altstadt, Germany", 2),
+    (49.0135, 8.4044, "Karlsruhe Palace & Fan City, Germany", 2),
+    (49.4875, 8.4660, "Mannheim Quadrate, Palace & Rhine-Neckar, Germany", 2),
+    (48.3984, 9.9916, "Ulm Minster & Danube Old Town, Germany", 2),
+    (47.6603, 9.1758, "Konstanz Harbor & Lake Constance, Germany", 2),
+    (48.5200, 9.0556, "Tübingen Altstadt & Neckar, Germany", 1),
+    (49.1427, 9.2109, "Heilbronn Innenstadt & Neckar, Germany", 1),
+    (48.8922, 8.6946, "Pforzheim & Black Forest Gateway, Germany", 1),
+    (48.4914, 9.2043, "Reutlingen & Achalm Foothills, Germany", 1),
+    (48.7606, 8.2398, "Baden-Baden Spa Quarter, Germany", 1),
+    (47.7810, 9.6130, "Ravensburg Historic Towers, Germany", 1),
+    (48.7426, 9.3071, "Esslingen am Neckar Old Town, Germany", 1),
+    (48.8973, 9.1916, "Ludwigsburg Baroque Residence, Germany", 1),
+    (47.6542, 9.4793, "Friedrichshafen & Lake Constance, Germany", 1),
+    (48.4735, 7.9447, "Offenburg & Ortenau, Germany", 1),
+    (49.1124, 9.7376, "Schwäbisch Hall & Kocher Valley, Germany", 1),
+    (48.1679, 8.6272, "Rottweil Historic Center, Germany", 1),
+    (47.6946, 9.2712, "Meersburg Castle & Lake Constance, Germany", 1),
+    (48.0865, 9.2166, "Sigmaringen Castle & Upper Danube, Germany", 1),
+]
+
+
+def build_bwaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[238/239] Building LGL Baden-Württemberg — Historic Aerial Orthophotos (1950–1999)...", flush=True)
+    cache_file = (raw_cache / "bwaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_merc3857_hub_cells(_BW_HUBS, half_m=500.0, step_mult=2.25)
+        print(f"    [Baden-Württemberg] Built {len(cells):,} candidate EPSG:3857 cells across {len(LGL_BW_SURVEYS)} decades...", flush=True)
+        rows = []
+        for rkey, dec, lyrs, yr_lbl, yr_int, desc in LGL_BW_SURVEYS:
+            lyrs_q = urllib.parse.quote(lyrs)
+
+            def _chk_bw(c, _dec=dec, _lq=lyrs_q, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, bb = c
+                if not (47.52 <= lat <= 49.80 and 7.50 <= lng <= 10.50):
+                    return None
+                u = (
+                    f"{LGL_BW_BASE}{_dec}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap"
+                    f"&LAYERS={_lq}&STYLES=&CRS=EPSG:3857"
+                    f"&BBOX={bb}&WIDTH=96&HEIGHT=96&FORMAT=image%2Fjpeg"
+                )
+                if _probe_export_nonblank(u, max_white=0.05, max_black=0.08, min_std=16.0, timeout=20, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                for res in pool.map(_chk_bw, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [Baden-Württemberg] {yr_lbl} ({dec}): {ok:,}/{len(cells):,} verified frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · Open Data dl-de/by-2-0", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 480, 480, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, dec, lyrs, _yrl, _yri, _desc in LGL_BW_SURVEYS:
+        lyrs_q = urllib.parse.quote(lyrs)
+        url_rules[rkey] = {
+            "thumb": f"{LGL_BW_BASE}{dec}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={lyrs_q}&STYLES=&CRS=EPSG:3857&BBOX={{v0}}&WIDTH=256&HEIGHT=256&FORMAT=image%2Fjpeg",
+            "preview": f"{LGL_BW_BASE}{dec}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={lyrs_q}&STYLES=&CRS=EPSG:3857&BBOX={{v0}}&WIDTH=480&HEIGHT=480&FORMAT=image%2Fjpeg",
+            "full": f"{LGL_BW_BASE}{dec}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={lyrs_q}&STYLES=&CRS=EPSG:3857&BBOX={{v0}}&WIDTH=640&HEIGHT=640&FORMAT=image%2Fjpeg",
+            "page": "https://www.lgl-bw.de/Produkte/OpenData/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "bwaerials",
+        "title": "LGL Baden-Württemberg — Historic Aerial Orthophotos (1950–1999, Germany)",
+        "shortTitle": "Baden-Württemberg Historic Aerials (1950–1999)",
+        "badge": "BWA",
+        "city": "Baden-Württemberg, Germany — Stuttgart, Heidelberg, Freiburg, Karlsruhe, Mannheim, Ulm, Konstanz, Tübingen, Heilbronn, Baden-Baden & Lake Constance",
+        "sourceUrl": "https://www.lgl-bw.de/Produkte/OpenData/",
+        "publisher": "Landesamt für Geoinformation und Landentwicklung Baden-Württemberg (LGL-BW)",
+        "rights": (
+            "Five decades of statewide historical aerial orthophotos of Baden-Württemberg spanning 1950–1999, "
+            "published as Open Data under Data Licence Germany – Attribution 2.0 (dl-de/by-2-0, © LGL-BW)."
+        ),
+        "center": [48.62, 8.95],
+        "zoom": 8,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 239. ČÚZK Czechia — Archival Nationwide Orthophotos (1998–2004)
+CUZK_WMS_BASE = "https://geoportal.cuzk.gov.cz/geoserver/wms_ortofoto_archiv/wms"
+CUZK_SURVEYS = [
+    ("cz98", "1998,1999,2000,2001", "1998–2001", 2000, "1998–2001 Nationwide B&W Archival Orthophoto (ČÚZK Czechia)"),
+    ("cz02", "2002,2003,2004", "2002–2004", 2003, "2002–2004 Color Archival Orthophoto (ČÚZK Czechia)"),
+]
+_CUZK_HUBS = [
+    (50.0875, 14.4213, "Prague Old Town & Wenceslas Square, Czechia", 2),
+    (50.0909, 14.4005, "Prague Castle, Malá Strana & Charles Bridge, Czechia", 2),
+    (50.0647, 14.4179, "Vyšehrad & Smíchov, Prague, Czechia", 1),
+    (49.8350, 18.2925, "Ostrava Historic Center & Vítkovice, Czechia", 2),
+    (49.7475, 13.3776, "Plzeň Republic Square & Brewery, Czechia", 2),
+    (49.5938, 17.2509, "Olomouc Upper Square & UNESCO Column, Czechia", 2),
+    (50.7671, 15.0562, "Liberec Town Hall & Ještěd Valley, Czechia", 2),
+    (48.9745, 14.4743, "České Budějovice Historic Square, Czechia", 2),
+    (50.2092, 15.8328, "Hradec Králové Old Town & Elbe, Czechia", 2),
+    (50.0383, 15.7792, "Pardubice Castle & Historic Center, Czechia", 2),
+    (50.2230, 12.8825, "Karlovy Vary Spa Colonnades, Czechia", 2),
+    (48.8109, 14.3152, "Český Krumlov UNESCO Castle & Vltava Bend, Czechia", 1),
+    (49.9484, 15.2682, "Kutná Hora St. Barbara's & UNESCO Center, Czechia", 1),
+    (49.2244, 17.6627, "Zlín Baťa Functionalist Center, Czechia", 2),
+    (49.1842, 15.4528, "Telč UNESCO Renaissance Square, Czechia", 1),
+    (50.6607, 14.0323, "Ústí nad Labem & Elbe Canyon, Czechia", 1),
+    (49.3961, 15.5912, "Jihlava Historic Center, Vysočina, Czechia", 1),
+    (48.8555, 16.0488, "Znojmo Castle & Dyje Gorge, Moravia, Czechia", 1),
+    (48.8056, 16.6378, "Mikulov Castle & Pálava Hills, Moravia, Czechia", 1),
+    (49.2979, 17.3931, "Kroměříž UNESCO Chateau & Gardens, Czechia", 1),
+    (49.9646, 12.7012, "Mariánské Lázně Spa Town, Bohemia, Czechia", 1),
+    (49.8689, 16.3130, "Litomyšl UNESCO Renaissance Chateau, Czechia", 1),
+    (49.4144, 14.6578, "Tábor Hussite Old Town, South Bohemia, Czechia", 1),
+    (50.0796, 12.3739, "Cheb Historic Square & Castle, Bohemia, Czechia", 1),
+    (49.2149, 15.8817, "Třebíč UNESCO Jewish Quarter & Basilica, Czechia", 1),
+    (49.9387, 17.9026, "Opava Historic Center, Silesia, Czechia", 1),
+    (50.4113, 14.9032, "Mladá Boleslav Old Town & Škoda Works, Czechia", 1),
+    (50.6404, 13.8245, "Teplice Spa Center, North Bohemia, Czechia", 1),
+    (50.7822, 14.2148, "Děčín Castle & Elbe River, Czechia", 1),
+]
+
+
+def build_cuzkczechia(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[239/239] Building ČÚZK Czechia — Archival Nationwide Orthophotos (1998–2004)...", flush=True)
+    cache_file = (raw_cache / "cuzkczechia_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_merc3857_hub_cells(_CUZK_HUBS, half_m=500.0, step_mult=2.25)
+        print(f"    [ČÚZK Czechia] Built {len(cells):,} candidate EPSG:3857 cells across {len(CUZK_SURVEYS)} archival cycles...", flush=True)
+        rows = []
+        for rkey, lyrs, yr_lbl, yr_int, desc in CUZK_SURVEYS:
+            lyrs_q = urllib.parse.quote(lyrs)
+
+            def _chk_cz(c, _lq=lyrs_q, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, bb = c
+                if not (48.55 <= lat <= 51.06 and 12.09 <= lng <= 18.87):
+                    return None
+                u = (
+                    f"{CUZK_WMS_BASE}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap"
+                    f"&LAYERS={_lq}&STYLES=&CRS=EPSG:3857"
+                    f"&BBOX={bb}&WIDTH=96&HEIGHT=96&FORMAT=image%2Fjpeg"
+                )
+                if _probe_export_nonblank(u, max_white=0.05, max_black=0.08, min_std=16.0, timeout=20, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                for res in pool.map(_chk_cz, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [ČÚZK Czechia] {yr_lbl}: {ok:,}/{len(cells):,} verified frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Archival Orthophoto", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · CC BY 4.0 Open Data", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 480, 480, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, lyrs, _yrl, _yri, _desc in CUZK_SURVEYS:
+        lyrs_q = urllib.parse.quote(lyrs)
+        url_rules[rkey] = {
+            "thumb": f"{CUZK_WMS_BASE}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={lyrs_q}&STYLES=&CRS=EPSG:3857&BBOX={{v0}}&WIDTH=256&HEIGHT=256&FORMAT=image%2Fjpeg",
+            "preview": f"{CUZK_WMS_BASE}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={lyrs_q}&STYLES=&CRS=EPSG:3857&BBOX={{v0}}&WIDTH=480&HEIGHT=480&FORMAT=image%2Fjpeg",
+            "full": f"{CUZK_WMS_BASE}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={lyrs_q}&STYLES=&CRS=EPSG:3857&BBOX={{v0}}&WIDTH=640&HEIGHT=640&FORMAT=image%2Fjpeg",
+            "page": "https://geoportal.cuzk.gov.cz/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "cuzkczechia",
+        "title": "ČÚZK Czechia — Archival Nationwide Orthophotos (1998–2004)",
+        "shortTitle": "Czechia Archival Orthophotos (ČÚZK 1998–2004)",
+        "badge": "CUZK",
+        "city": "Czech Republic — Prague, Ostrava, Plzeň, Olomouc, Liberec, České Budějovice, Hradec Králové, Pardubice, Karlovy Vary, Český Krumlov & Kutná Hora",
+        "sourceUrl": "https://geoportal.cuzk.gov.cz/",
+        "publisher": "Czech Office for Surveying, Mapping and Cadastre (ČÚZK)",
+        "rights": (
+            "Turn-of-the-millennium nationwide archival orthophotos of the Czech Republic (1998–2001 B&W and 2002–2004 color), "
+            "published as Open Data under CC BY 4.0 via ČÚZK Geoportal public OGC WMS."
+        ),
+        "center": [49.82, 15.47],
+        "zoom": 7,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -31386,6 +31764,9 @@ BUILDERS = {
     "taiwanaerials": build_taiwanaerials,
     "burnabyaerials": build_burnabyaerials,
     "puglia1997": build_puglia1997,
+    "uruguay1966": build_uruguay1966,
+    "bwaerials": build_bwaerials,
+    "cuzkczechia": build_cuzkczechia,
 }
 
 
