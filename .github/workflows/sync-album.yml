@@ -1,0 +1,59 @@
+name: Sync Google Photos Albums
+
+on:
+  schedule:
+    # Runs once per day at 09:00 UTC (01:00 AM PST / 02:00 AM PDT)
+    - cron: '0 9 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "album-sync"
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.commit.outputs.changed }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Extract latest photo metadata and coordinates from Google Photos
+        run: python3 scripts/extract_album.py
+
+      - name: Commit and push updated album data if changed
+        id: commit
+        run: |
+          if [ -n "$(git status --porcelain data/photos.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add data/photos.json
+            git commit -m "chore(data): sync latest Google Photos album geolocation metadata"
+            git push origin main
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No changes detected in Google Photos album metadata."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  deploy:
+    needs: sync
+    if: needs.sync.outputs.changed == 'true'
+    uses: ./.github/workflows/deploy-pages.yml
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
