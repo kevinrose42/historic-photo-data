@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-22T15:50:00Z",
+  "updatedAt": "2026-12-22T17:15:00Z",
   "entries": [
     {
       "date": "2026-12-01",
@@ -2832,6 +2832,43 @@
       "url": "https://webmaps.sandiego.gov/arcgis/rest/services/Enterprise_Aerial_1992/MapServer",
       "status": "rejected",
       "reason": "City of San Diego Enterprise_Aerial_1992/1999/2002 returned blank white/gray stub layers (std=0.0, layer 0 'This layer is just to allow publishing'); City SD HRB_DESIGNATED_RESOURCES and AGOL Historic_Properties_SD contain vector attributes only with no photo URLs; UCSB collaboratory 1953/1964/1974 Mission tiles are TilesOnly 256px snippets outside La Mesa/Lemon Grove; UCSD Digital Collections is behind an Anubis proof-of-work bot challenge (Gate 3); PastVu had only 2 photos within 8 km of La Mesa/Lemon Grove (30 within 35 km) and Wikimedia Commons San Diego historic/postcard/East County categories yielded only 66 geolocated files (<500 Gate 2); SanGIS, SANDAG, City of La Mesa platinum, CSU MALT & UCLA DC failed strict Python TLS or timed out; El Cajon, Chula Vista, Santee & National City GIS hosts timed out or failed DNS."
+    },
+    {
+      "date": "2026-12-22",
+      "name": "Auckland Council (GeoMaps) — Historic Aerial Photography of Auckland (1940s–1990s, New Zealand)",
+      "slug": "aucklandaerials",
+      "url": "https://geomapspublic.aucklandcouncil.govt.nz/",
+      "status": "added",
+      "geolocatedCount": 1143,
+      "uniqueLocationCount": 217,
+      "notes": "Six strictly pre-2000 decadal aerial photography mosaics (1940s, 1950s, 1960s, 1970s, 1980s, and 1990s) published under CC BY 4.0 via Auckland Council public ArcGIS REST MapServers (mapspublic.aklc.govt.nz/arcgis/rest/services/Raster). Covers Auckland CBD, Harbour Bridge, Devonport, Takapuna, Mount Eden, One Tree Hill, Parnell, Mission Bay, Onehunga, Mangere, Howick, Manukau, Papakura, Henderson, Pukekohe & Warkworth. 24/24 Chromium loads verified and visually inspected."
+    },
+    {
+      "date": "2026-12-22",
+      "name": "Estonian Land Board (Maa-amet) — Historic Nationwide Orthophotos of Estonia (1994–2003)",
+      "slug": "estoniaaerials",
+      "url": "https://xgis.maaamet.ee/xgis2/page/app/ajalooline",
+      "status": "added",
+      "geolocatedCount": 655,
+      "uniqueLocationCount": 361,
+      "notes": "Four pure unannotated post-independence archival orthophoto cycles (1994–2000 1:2,000 high-resolution urban B&W, 2000 Tallinn color, 2002 regional color, and 2003 Tartu color; annotated 1:10k photo-map layer excluded) across 32 Estonian towns & heritage fortresses (Tallinn, Tartu, Pärnu, Kuressaare, Viljandi, Haapsalu, Rakvere, Võru, Valga, Paide, Põltsamaa, Kärdla & Paldiski) via Maa-amet public OGC WMS in native EPSG:3301 (L-EST97). 24/24 Chromium loads verified and visually inspected."
+    },
+    {
+      "date": "2026-12-22",
+      "name": "Maricopa County GIS — Historic Aerial Photography of Phoenix & Valley of the Sun (1930–1997, Arizona)",
+      "slug": "maricopaaerials",
+      "url": "https://gis.maricopa.gov/GIO/HistoricalAerial/",
+      "status": "added",
+      "geolocatedCount": 1158,
+      "uniqueLocationCount": 270,
+      "notes": "Seven strictly pre-2000 decadal historical aerial mosaics (1930, 1949, 1959, 1969, 1979, 1986, and 1996–1997; soft 1937 scan excluded) across 24 Valley of the Sun hubs (Phoenix, Sky Harbor, Tempe/ASU, Scottsdale, Mesa, Glendale, Chandler, Gilbert, Peoria, Sun City, Buckeye, Fountain Hills & Cave Creek) via Maricopa County public ArcGIS REST MapServers. 24/24 Chromium loads verified and visually inspected."
+    },
+    {
+      "date": "2026-12-22",
+      "name": "Turn 35 Rejected/Deferred Candidates (City of Calgary pub_Orthophotos, York Region ON Imagery, Lithuania Geoportal ort10lt, Latvia LGIA WMS, Buenos Aires USIG WMS, Sardinia GeoserverRaster)",
+      "url": "https://gis.calgary.ca/arcgis/rest/services/pub_Orthophotos",
+      "status": "rejected",
+      "reason": "City of Calgary pub_Orthophotos exposes only CurrentOrthophoto (no historical decades); York Region ON Imagery folder is empty; Lithuania Geoportal gisc_ort10lt returns HTTP 401 Unauthorized; Latvia LGIA publicwfs WMS failed TLS/connection; Buenos Aires USIG WMS and Sardinia GeoserverRaster exposed no historical orthophoto raster layers in GetCapabilities (Canary Islands GRAFCAN 1951–1987 passed 24/24 Chromium and is deferred to a future daily run)."
     }
   ]
 }

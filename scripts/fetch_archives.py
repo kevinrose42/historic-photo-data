@@ -31662,6 +31662,458 @@ def build_sandiegoaerials(out_dir: Path, raw_cache: Path | None) -> dict:
     return write_archive(out_dir, payload)
 
 
+# 241. Auckland Council (GeoMaps) — Historic Aerial Photography of Auckland (1940s–1990s, New Zealand)
+AUCKLAND_BASE = "https://mapspublic.aklc.govt.nz/arcgis/rest/services/Raster"
+AUCKLAND_SURVEYS = [
+    ("ak40", "AerialPhotography1940s", "1940s", 1945, "1940s WWII/Postwar B&W Aerial Survey (Auckland Council)"),
+    ("ak50", "AerialPhotography1950s", "1950s", 1955, "1950s B&W Historical Aerial Survey (Auckland Council)"),
+    ("ak60", "AerialPhotography1960s", "1960s", 1965, "1960s B&W Historical Aerial Survey (Auckland Council)"),
+    ("ak70", "AerialPhotography1970s", "1970s", 1975, "1970s B&W Historical Aerial Survey (Auckland Council)"),
+    ("ak80", "AerialPhotography1980s", "1980s", 1985, "1980s Historical Aerial Survey (Auckland Council)"),
+    ("ak90", "AerialPhotography1990s", "1990s", 1996, "1990s Historical Aerial Survey (Auckland Council)"),
+]
+_AUCKLAND_HUBS = [
+    (-36.8485, 174.7633, "Auckland CBD, Queen St & Waterfront, New Zealand", 2),
+    (-36.8310, 174.7460, "Auckland Harbour Bridge & Westhaven, New Zealand", 1),
+    (-36.8300, 174.7960, "Devonport Naval Base & North Head, Auckland, New Zealand", 1),
+    (-36.7880, 174.7740, "Takapuna Beach & Lake Pupuke, Auckland, New Zealand", 1),
+    (-36.8775, 174.7644, "Mount Eden (Maungawhau) Volcanic Cone, Auckland, New Zealand", 1),
+    (-36.8990, 174.7830, "One Tree Hill (Maungakiekie) & Cornwall Park, Auckland, New Zealand", 1),
+    (-36.8595, 174.7785, "Auckland Domain, Museum & Parnell, New Zealand", 1),
+    (-36.8540, 174.7450, "Ponsonby, Grey Lynn & Herne Bay, Auckland, New Zealand", 1),
+    (-36.8690, 174.7810, "Newmarket & Remuera, Auckland, New Zealand", 1),
+    (-36.8485, 174.8320, "Mission Bay & Kohimarama, Auckland, New Zealand", 1),
+    (-36.8505, 174.8595, "St Heliers Bay & Tamaki Drive, Auckland, New Zealand", 1),
+    (-36.9215, 174.7845, "Onehunga Wharf & Manukau Harbour, Auckland, New Zealand", 1),
+    (-36.9420, 174.7840, "Mangere Bridge & Ambury, Auckland, New Zealand", 1),
+    (-37.0082, 174.7850, "Auckland Airport & Mangere, New Zealand", 1),
+    (-36.9425, 174.8415, "Otahuhu & Mount Wellington, Auckland, New Zealand", 1),
+    (-36.8995, 174.8505, "Panmure Basin & Tamaki River, Auckland, New Zealand", 1),
+    (-36.8945, 174.9310, "Howick Historic Village, Auckland, New Zealand", 1),
+    (-36.9765, 174.8595, "Papatoetoe & Hunters Corner, Auckland, New Zealand", 1),
+    (-36.9930, 174.8795, "Manukau City Center, Auckland, New Zealand", 1),
+    (-37.0655, 174.9445, "Papakura Town Center, Auckland, New Zealand", 1),
+    (-36.8805, 174.6305, "Henderson & West Auckland, New Zealand", 1),
+    (-36.9095, 174.6850, "New Lynn & Avondale, Auckland, New Zealand", 1),
+    (-36.8145, 174.7255, "Birkenhead & Northcote Point, Auckland, New Zealand", 1),
+    (-36.7275, 174.7075, "Albany Village & North Shore, Auckland, New Zealand", 1),
+    (-37.2025, 174.9045, "Pukekohe Town Center, Auckland, New Zealand", 1),
+    (-36.4005, 174.6640, "Warkworth & Mahurangi River, Auckland, New Zealand", 1),
+]
+
+
+def build_aucklandaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[241/243] Building Auckland Council (GeoMaps) — Historic Aerial Photography (1940s–1990s)...", flush=True)
+    cache_file = (raw_cache / "aucklandaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_merc3857_hub_cells(_AUCKLAND_HUBS, half_m=460.0, step_mult=2.25)
+        print(f"    [Auckland NZ] Built {len(cells):,} candidate EPSG:3857 cells across {len(AUCKLAND_SURVEYS)} decades...", flush=True)
+        rows = []
+        for rkey, svc, yr_lbl, yr_int, desc in AUCKLAND_SURVEYS:
+            def _chk_ak(c, _svc=svc, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, bb = c
+                if not (-37.35 <= lat <= -36.15 and 174.10 <= lng <= 175.55):
+                    return None
+                u = (
+                    f"{AUCKLAND_BASE}/{_svc}/MapServer/export?bbox={bb}&bboxSR=3857&imageSR=3857"
+                    "&size=96,96&format=jpg&f=image"
+                )
+                if _probe_export_nonblank(u, max_white=0.04, max_black=0.05, min_std=20.0, timeout=20, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                for res in pool.map(_chk_ak, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [Auckland NZ] {yr_lbl} ({svc}): {ok:,}/{len(cells):,} verified frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · Auckland Council Open Data (CC BY 4.0)", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 480, 480, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, svc, _yrl, _yri, _desc in AUCKLAND_SURVEYS:
+        url_rules[rkey] = {
+            "thumb": f"{AUCKLAND_BASE}/{svc}/MapServer/export?bbox={{v0}}&bboxSR=3857&imageSR=3857&size=256,256&format=jpg&f=image",
+            "preview": f"{AUCKLAND_BASE}/{svc}/MapServer/export?bbox={{v0}}&bboxSR=3857&imageSR=3857&size=480,480&format=jpg&f=image",
+            "full": f"{AUCKLAND_BASE}/{svc}/MapServer/export?bbox={{v0}}&bboxSR=3857&imageSR=3857&size=640,640&format=jpg&f=image",
+            "page": "https://geomapspublic.aucklandcouncil.govt.nz/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "aucklandaerials",
+        "title": "Auckland Council (GeoMaps) — Historic Aerial Photography of Auckland (1940s–1990s, New Zealand)",
+        "shortTitle": "Auckland NZ Historic Aerials (1940s–1990s)",
+        "badge": "AKL",
+        "city": "Auckland, New Zealand — CBD, Harbour Bridge, Devonport, Takapuna, Mount Eden, One Tree Hill, Parnell, Mission Bay, Onehunga, Mangere, Howick, Manukau, Papakura, Henderson & Pukekohe",
+        "sourceUrl": "https://geomapspublic.aucklandcouncil.govt.nz/",
+        "publisher": "Auckland Council GeoMaps — Historic Aerial Photography Archive",
+        "rights": (
+            "Six decades of historical aerial photography covering Auckland, New Zealand (1940s, 1950s, 1960s, 1970s, "
+            "1980s, and 1990s), published openly by Auckland Council under CC BY 4.0 via public ArcGIS REST MapServers."
+        ),
+        "center": [-36.85, 174.76],
+        "zoom": 11,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 242. Estonian Land Board (Maa-amet) — Historic Urban & Regional Orthophotos of Estonia (1994–2003)
+EE_WMS_BASE = "https://kaart.maaamet.ee/wms/ajalooline"
+EE_SURVEYS = [
+    ("ee94", "of1994-2000_2k", "1994–2000", 1997, "1994–2000 Urban 1:2,000 High-Resolution B&W Orthophoto (Maa-amet)"),
+    ("ee00", "tln2000v", "2000", 2000, "2000 Tallinn 1:2,000 Color Orthophoto (Maa-amet)"),
+    ("ee02", "of2002", "2002", 2002, "2002 Early True-Color Regional Orthophoto (Maa-amet)"),
+    ("ee03", "tartu2k2003", "2003", 2003, "2003 Tartu 1:2,000 Color Orthophoto (Maa-amet)"),
+]
+_ESTONIA_HUBS = [
+    (59.4370, 24.7453, "Tallinn Old Town & Toompea, Estonia", 2),
+    (59.4465, 24.7380, "Kalamaja, Noblessner & Port of Tallinn, Estonia", 1),
+    (59.4385, 24.7915, "Kadriorg Palace & Song Festival Grounds, Tallinn, Estonia", 1),
+    (59.4670, 24.8325, "Pirita Convent & Marina, Tallinn, Estonia", 1),
+    (59.3890, 24.6820, "Nõmme Historic Garden Suburb, Tallinn, Estonia", 1),
+    (59.4130, 24.7450, "Kristiine & Kitseküla, Tallinn, Estonia", 1),
+    (59.4390, 24.8450, "Lasnamäe & Pae, Tallinn, Estonia", 1),
+    (58.3801, 26.7225, "Tartu Old Town, University & Emajõgi River, Estonia", 2),
+    (58.3680, 26.7200, "Karlova & Ropka, Tartu, Estonia", 1),
+    (58.3860, 26.7480, "Annelinn & Raadi, Tartu, Estonia", 1),
+    (58.3859, 24.4971, "Pärnu Historic Center, Beach & River Mouth, Estonia", 2),
+    (58.2468, 22.4792, "Kuressaare Episcopal Castle, Saaremaa, Estonia", 2),
+    (58.3600, 25.5950, "Viljandi Castle Hills & Lake, Estonia", 2),
+    (58.9472, 23.5389, "Haapsalu Castle & Seaside Promenade, Estonia", 2),
+    (59.3478, 26.3522, "Rakvere Castle & Vallimägi, Estonia", 2),
+    (57.8440, 26.9960, "Võru Historic Center & Lake Tamula, Estonia", 2),
+    (57.7770, 26.0470, "Valga & Valka Border Town, Estonia", 2),
+    (58.8855, 25.5700, "Paide Castle & Vallimägi, Järvamaa, Estonia", 1),
+    (59.0070, 24.7920, "Rapla Church & Historic Town, Estonia", 1),
+    (58.7465, 26.3940, "Jõgeva Historic Town, Estonia", 1),
+    (58.0550, 27.0565, "Põlva Historic Town, Estonia", 1),
+    (58.0585, 26.4945, "Otepää Castle Hill & Pühajärv, Estonia", 1),
+    (58.2225, 26.4210, "Elva Resort Town & Lakes, Estonia", 1),
+    (58.9978, 22.7492, "Kärdla Historic Center, Hiiumaa, Estonia", 1),
+    (59.3036, 24.4130, "Keila Historic Center, Harjumaa, Estonia", 1),
+    (59.3567, 24.0531, "Paldiski Port & Pakri Peninsula, Estonia", 1),
+    (58.8086, 25.4325, "Türi Spring Capital, Järvamaa, Estonia", 1),
+    (58.6525, 25.9705, "Põltsamaa Castle & River, Estonia", 1),
+    (59.4715, 25.0160, "Maardu & Muuga, Harjumaa, Estonia", 1),
+    (59.3220, 24.5505, "Saue & Saku, Harjumaa, Estonia", 1),
+    (58.9100, 24.4260, "Märjamaa, Raplamaa, Estonia", 1),
+    (58.5250, 26.7420, "Lähte & Kõrveküla, Tartumaa, Estonia", 1),
+]
+
+
+def _wgs84_to_epsg3301(lat_deg: float, lon_deg: float) -> tuple[float, float]:
+    """Convert WGS84 lat/lon to Estonian Coordinate System L-EST97 (EPSG:3301, GRS80 LCC 2SP)."""
+    a = 6378137.0
+    f = 1.0 / 298.257222101
+    e = math.sqrt(2.0 * f - f * f)
+    phi0 = math.radians(57.51755393055556)
+    lam0 = math.radians(24.0)
+    phi1 = math.radians(58.0)
+    phi2 = math.radians(59.333333333333336)
+    fe, fn = 500000.0, 6375000.0
+
+    def _m(phi: float) -> float:
+        return math.cos(phi) / math.sqrt(1.0 - e * e * math.sin(phi) ** 2)
+
+    def _t(phi: float) -> float:
+        s = e * math.sin(phi)
+        return math.tan(math.pi / 4.0 - phi / 2.0) / (((1.0 - s) / (1.0 + s)) ** (e / 2.0))
+
+    m1, m2 = _m(phi1), _m(phi2)
+    t0, t1, t2 = _t(phi0), _t(phi1), _t(phi2)
+    n = (math.log(m1) - math.log(m2)) / (math.log(t1) - math.log(t2))
+    F = m1 / (n * (t1 ** n))
+    rho0 = a * F * (t0 ** n)
+
+    phi = math.radians(lat_deg)
+    lam = math.radians(lon_deg)
+    rho = a * F * (_t(phi) ** n)
+    theta = n * (lam - lam0)
+    return fe + rho * math.sin(theta), fn + rho0 - rho * math.cos(theta)
+
+
+def _epsg3301_to_wgs84(easting: float, northing: float) -> tuple[float, float]:
+    """Inverse L-EST97 (EPSG:3301) easting/northing to WGS84 (lat, lon)."""
+    a = 6378137.0
+    f = 1.0 / 298.257222101
+    e = math.sqrt(2.0 * f - f * f)
+    phi0 = math.radians(57.51755393055556)
+    lam0 = math.radians(24.0)
+    phi1 = math.radians(58.0)
+    phi2 = math.radians(59.333333333333336)
+    fe, fn = 500000.0, 6375000.0
+
+    def _m(phi: float) -> float:
+        return math.cos(phi) / math.sqrt(1.0 - e * e * math.sin(phi) ** 2)
+
+    def _t(phi: float) -> float:
+        s = e * math.sin(phi)
+        return math.tan(math.pi / 4.0 - phi / 2.0) / (((1.0 - s) / (1.0 + s)) ** (e / 2.0))
+
+    m1, m2 = _m(phi1), _m(phi2)
+    t0, t1, t2 = _t(phi0), _t(phi1), _t(phi2)
+    n = (math.log(m1) - math.log(m2)) / (math.log(t1) - math.log(t2))
+    F = m1 / (n * (t1 ** n))
+    rho0 = a * F * (t0 ** n)
+
+    dx = easting - fe
+    dy = rho0 - (northing - fn)
+    rho = math.copysign(math.hypot(dx, dy), n)
+    theta = math.atan2(dx, dy)
+    t_val = (rho / (a * F)) ** (1.0 / n)
+    phi = math.pi / 2.0 - 2.0 * math.atan(t_val)
+    for _ in range(8):
+        s = e * math.sin(phi)
+        phi = math.pi / 2.0 - 2.0 * math.atan(t_val * (((1.0 - s) / (1.0 + s)) ** (e / 2.0)))
+    lam = lam0 + theta / n
+    return math.degrees(phi), math.degrees(lam)
+
+
+def build_estoniaaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[242/243] Building Estonian Land Board (Maa-amet) — Historic Nationwide Orthophotos (1993–2002)...", flush=True)
+    cache_file = (raw_cache / "estoniaaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        half_m = 360.0
+        step_m = half_m * 2.25
+        seen_grid = set()
+        cells = []
+        for idx, (hlat, hlng, place, rad) in enumerate(_ESTONIA_HUBS):
+            ce, cn = _wgs84_to_epsg3301(hlat, hlng)
+            for ix in range(-rad, rad + 1):
+                for iy in range(-rad, rad + 1):
+                    ex = ce + ix * step_m
+                    ny = cn + iy * step_m
+                    gk = (round(ex / (step_m * 0.8)), round(ny / (step_m * 0.8)))
+                    if gk in seen_grid:
+                        continue
+                    seen_grid.add(gk)
+                    lat, lng = _epsg3301_to_wgs84(ex, ny)
+                    if not (57.50 <= lat <= 59.75 and 21.70 <= lng <= 28.25):
+                        continue
+                    bb = f"{ex - half_m:.1f},{ny - half_m:.1f},{ex + half_m:.1f},{ny + half_m:.1f}"
+                    cid = f"h{idx}_{ix+rad}_{iy+rad}"
+                    cells.append((cid, round(lat, 5), round(lng, 5), place, bb))
+        print(f"    [Estonia Maa-amet] Built {len(cells):,} candidate EPSG:3301 cells across {len(EE_SURVEYS)} archival cycles...", flush=True)
+        rows = []
+        for rkey, lyr, yr_lbl, yr_int, desc in EE_SURVEYS:
+            def _chk_ee(c, _lyr=lyr, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, bb = c
+                u = (
+                    f"{EE_WMS_BASE}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap"
+                    f"&LAYERS={_lyr}&STYLES=&SRS=EPSG:3301"
+                    f"&BBOX={bb}&WIDTH=96&HEIGHT=96&FORMAT=image%2Fjpeg"
+                )
+                if _probe_export_nonblank(u, max_white=0.04, max_black=0.05, min_std=20.0, timeout=20, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                for res in pool.map(_chk_ee, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [Estonia Maa-amet] {yr_lbl} ({lyr}): {ok:,}/{len(cells):,} verified frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Orthophoto", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · Maa-amet Estonian Open Data", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 480, 480, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, lyr, _yrl, _yri, _desc in EE_SURVEYS:
+        url_rules[rkey] = {
+            "thumb": f"{EE_WMS_BASE}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS={lyr}&STYLES=&SRS=EPSG:3301&BBOX={{v0}}&WIDTH=256&HEIGHT=256&FORMAT=image%2Fjpeg",
+            "preview": f"{EE_WMS_BASE}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS={lyr}&STYLES=&SRS=EPSG:3301&BBOX={{v0}}&WIDTH=480&HEIGHT=480&FORMAT=image%2Fjpeg",
+            "full": f"{EE_WMS_BASE}?SERVICE=WMS&VERSION=1.1.1&REQUEST=GetMap&LAYERS={lyr}&STYLES=&SRS=EPSG:3301&BBOX={{v0}}&WIDTH=640&HEIGHT=640&FORMAT=image%2Fjpeg",
+            "page": "https://xgis.maaamet.ee/xgis2/page/app/ajalooline",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "estoniaaerials",
+        "title": "Estonian Land Board (Maa-amet) — Historic Nationwide Orthophotos of Estonia (1994–2003)",
+        "shortTitle": "Estonia Historic Orthophotos (Maa-amet 1994–2003)",
+        "badge": "EEOR",
+        "city": "Estonia — Tallinn, Tartu, Pärnu, Kuressaare (Saaremaa), Viljandi, Haapsalu, Rakvere, Võru, Valga, Paide, Põltsamaa, Kärdla (Hiiumaa) & Paldiski",
+        "sourceUrl": "https://xgis.maaamet.ee/xgis2/page/app/ajalooline",
+        "publisher": "Estonian Land and Spatial Development Board (Maa- ja Ruumiamet / Maa-amet)",
+        "rights": (
+            "Post-independence historical orthophotos of Estonia (1994–2000 1:2,000 high-resolution urban B&W, 2000 Tallinn "
+            "color, 2002 regional color, and 2003 Tartu color surveys), openly published by the Estonian Land Board (Maa-amet) via public OGC WMS."
+        ),
+        "center": [58.75, 25.0],
+        "zoom": 7,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 243. Maricopa County GIS — Historic Aerial Photography of Phoenix & Valley of the Sun (1930–1997, Arizona)
+MARICOPA_BASE = "https://gis.maricopa.gov/imagery/rest/services"
+MARICOPA_SURVEYS = [
+    ("az30", "Aerial1930Jan1930JanMosaic", "1930", 1930, "1930 Pre-Depression Historic Aerial Mosaic (Maricopa County GIS)"),
+    ("az49", "Aerial1949Feb1949AprMosaic", "1949", 1949, "1949 Postwar Historic Aerial Mosaic (Maricopa County GIS)"),
+    ("az59", "Aerial1959Feb1959FebMosaic", "1959", 1959, "1959 Mid-Century Boom Historic Aerial Mosaic (Maricopa County GIS)"),
+    ("az69", "Aerial1969Jan1969MarMosaic", "1969", 1969, "1969 Historic Aerial Mosaic (Maricopa County GIS)"),
+    ("az79", "Aerial1979Dec1979DecMosaic", "1979", 1979, "1979 Historic Aerial Mosaic (Maricopa County GIS)"),
+    ("az86", "Aerial1986Jan1986DecMosaic", "1986", 1986, "1986 Historic Aerial Mosaic (Maricopa County GIS)"),
+    ("az97", "Aerial1996Dec1997FebMosaic", "1997", 1997, "1996–1997 Historic Aerial Mosaic (Maricopa County GIS)"),
+]
+_MARICOPA_HUBS = [
+    (33.4484, -112.0740, "Downtown Phoenix & State Capitol, Arizona", 2),
+    (33.4750, -112.0740, "Midtown Phoenix & Encanto Park, Arizona", 1),
+    (33.4352, -112.0101, "Phoenix Sky Harbor Airport & Salt River, Arizona", 1),
+    (33.4570, -111.9480, "Papago Park & Phoenix Zoo, Arizona", 1),
+    (33.5090, -112.0250, "Biltmore & Camelback Corridor, Phoenix, Arizona", 1),
+    (33.3940, -112.0730, "South Phoenix & Baseline Rd, Arizona", 1),
+    (33.5670, -112.0650, "Sunnyslope & North Phoenix, Arizona", 1),
+    (33.5740, -112.1180, "Metrocenter & Northwest Phoenix, Arizona", 1),
+    (33.4255, -111.9400, "Downtown Tempe, ASU & Hayden Butte, Arizona", 2),
+    (33.3780, -111.9280, "South Tempe & Baseline Corridor, Arizona", 1),
+    (33.4942, -111.9261, "Old Town Scottsdale & Civic Center, Arizona", 2),
+    (33.6220, -111.9110, "North Scottsdale & Airpark, Arizona", 1),
+    (33.4152, -111.8315, "Downtown Mesa & Mesa Temple, Arizona", 2),
+    (33.4608, -111.7283, "East Mesa & Falcon Field, Arizona", 1),
+    (33.5387, -112.1860, "Historic Downtown Glendale, Arizona", 1),
+    (33.5350, -112.3710, "Luke Air Force Base & Litchfield Park, Arizona", 1),
+    (33.3062, -111.8413, "Historic Downtown Chandler, Arizona", 1),
+    (33.3528, -111.7890, "Gilbert Heritage District, Arizona", 1),
+    (33.5806, -112.2374, "Old Town Peoria, Arizona", 1),
+    (33.5975, -112.2718, "Sun City Original 1960s Master Plan, Arizona", 1),
+    (33.4500, -112.2590, "Tolleson & West Valley, Arizona", 1),
+    (33.3703, -112.5838, "Buckeye Historic Main St, Arizona", 1),
+    (33.6042, -111.7174, "Fountain Hills, Arizona", 1),
+    (33.8333, -111.9507, "Cave Creek & Carefree, Arizona", 1),
+]
+
+
+def build_maricopaaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[243/243] Building Maricopa County GIS — Phoenix & Valley of the Sun Historic Aerials (1930–1997)...", flush=True)
+    cache_file = (raw_cache / "maricopaaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_merc3857_hub_cells(_MARICOPA_HUBS, half_m=520.0, step_mult=2.25)
+        print(f"    [Maricopa AZ] Built {len(cells):,} candidate EPSG:3857 cells across {len(MARICOPA_SURVEYS)} historical surveys...", flush=True)
+        rows = []
+        for rkey, svc, yr_lbl, yr_int, desc in MARICOPA_SURVEYS:
+            def _chk_az(c, _svc=svc, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, bb = c
+                if not (33.15 <= lat <= 33.95 and -112.75 <= lng <= -111.55):
+                    return None
+                u = (
+                    f"{MARICOPA_BASE}/{_svc}/MapServer/export?bbox={bb}&bboxSR=3857&imageSR=3857"
+                    "&size=96,96&format=jpg&f=image"
+                )
+                if _probe_export_nonblank(u, max_white=0.04, max_black=0.05, min_std=20.0, timeout=20, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                for res in pool.map(_chk_az, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [Maricopa AZ] {yr_lbl} ({svc}): {ok:,}/{len(cells):,} verified frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · Maricopa County Open Data GIS", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 480, 480, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, svc, _yrl, _yri, _desc in MARICOPA_SURVEYS:
+        url_rules[rkey] = {
+            "thumb": f"{MARICOPA_BASE}/{svc}/MapServer/export?bbox={{v0}}&bboxSR=3857&imageSR=3857&size=256,256&format=jpg&f=image",
+            "preview": f"{MARICOPA_BASE}/{svc}/MapServer/export?bbox={{v0}}&bboxSR=3857&imageSR=3857&size=480,480&format=jpg&f=image",
+            "full": f"{MARICOPA_BASE}/{svc}/MapServer/export?bbox={{v0}}&bboxSR=3857&imageSR=3857&size=640,640&format=jpg&f=image",
+            "page": "https://gis.maricopa.gov/GIO/HistoricalAerial/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "maricopaaerials",
+        "title": "Maricopa County GIS — Historic Aerial Photography of Phoenix & Valley of the Sun (1930–1997, Arizona)",
+        "shortTitle": "Phoenix & Maricopa County Aerials (1930–1997)",
+        "badge": "PHX",
+        "city": "Phoenix, Tempe, Scottsdale, Mesa, Glendale, Chandler, Gilbert, Peoria, Sun City, Buckeye, Fountain Hills & Maricopa County, Arizona",
+        "sourceUrl": "https://gis.maricopa.gov/GIO/HistoricalAerial/",
+        "publisher": "Maricopa County Geographic Information Systems (GIS)",
+        "rights": (
+            "Seven decades of historical aerial photography covering Phoenix and Maricopa County, Arizona (1930, 1949, "
+            "1959, 1969, 1979, 1986, and 1996–1997), openly published by Maricopa County GIS via public ArcGIS REST MapServers."
+        ),
+        "center": [33.46, -112.01],
+        "zoom": 10,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -31903,6 +32355,9 @@ BUILDERS = {
     "bwaerials": build_bwaerials,
     "cuzkczechia": build_cuzkczechia,
     "sandiegoaerials": build_sandiegoaerials,
+    "aucklandaerials": build_aucklandaerials,
+    "estoniaaerials": build_estoniaaerials,
+    "maricopaaerials": build_maricopaaerials,
 }
 
 
