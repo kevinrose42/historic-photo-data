@@ -32564,6 +32564,266 @@ def build_craigaura(out_dir: Path, raw_cache: Path | None) -> dict:
     return write_archive(out_dir, payload)
 
 
+# 247. IGN France Géoplateforme — French Caribbean Islands Historic Orthophotos (1950–1965)
+_FRENCH_ANTILLES_HUBS = [
+    # Martinique (on-shore towns, harbors & interior communes — tight radii prevent offshore ocean cells)
+    (14.6120, -61.0690, "Fort-de-France, Martinique", 2),
+    (14.6220, -61.0980, "Schoelcher, Martinique", 1),
+    (14.6140, -61.0020, "Le Lamentin, Martinique", 2),
+    (14.5760, -60.9750, "Ducos, Martinique", 2),
+    (14.5280, -60.9800, "Rivière-Salée, Martinique", 2),
+    (14.5610, -60.9370, "Saint-Esprit, Martinique", 2),
+    (14.7440, -61.1700, "Saint-Pierre & Mount Pelée, Martinique", 1),
+    (14.7120, -61.1720, "Le Carbet & Morne-Vert, Martinique", 1),
+    (14.7650, -61.1350, "Le Morne-Rouge, Martinique", 2),
+    (14.6720, -61.1250, "Case-Pilote & Bellefontaine, Martinique", 1),
+    (14.5410, -61.0330, "Les Trois-Îlets, Martinique", 1),
+    (14.4920, -61.0720, "Les Anses-d'Arlet, Martinique", 1),
+    (14.4820, -61.0230, "Le Diamant, Martinique", 1),
+    (14.4860, -60.9160, "Sainte-Luce & Rivière-Pilote, Martinique", 2),
+    (14.4750, -60.8690, "Le Marin, Martinique", 1),
+    (14.4420, -60.8800, "Sainte-Anne, Martinique", 1),
+    (14.5470, -60.8440, "Le Vauclin, Martinique", 1),
+    (14.6150, -60.9080, "Le François, Martinique", 2),
+    (14.6770, -60.9460, "Le Robert, Martinique", 2),
+    (14.7380, -60.9680, "La Trinité, Martinique", 1),
+    (14.7820, -61.0020, "Sainte-Marie, Martinique", 2),
+    (14.8280, -61.0620, "Le Lorrain & Basse-Pointe, Martinique", 1),
+    (14.6720, -61.0380, "Saint-Joseph & Gros-Morne, Martinique", 2),
+    (14.7160, -61.0320, "Gros-Morne & Marigot, Martinique", 2),
+    # Guadeloupe (Grande-Terre & Basse-Terre — on-shore & interior hubs)
+    (16.2460, -61.5290, "Pointe-à-Pitre & Les Abymes, Guadeloupe", 2),
+    (16.2780, -61.4980, "Les Abymes (Interior), Guadeloupe", 2),
+    (16.2660, -61.5880, "Baie-Mahault, Guadeloupe", 2),
+    (16.2160, -61.4880, "Le Gosier, Guadeloupe", 1),
+    (16.2420, -61.3850, "Sainte-Anne, Guadeloupe", 2),
+    (16.2620, -61.2800, "Saint-François, Guadeloupe", 1),
+    (16.3260, -61.3520, "Le Moule, Guadeloupe", 2),
+    (16.3290, -61.4550, "Morne-à-l'Eau, Guadeloupe", 2),
+    (16.3820, -61.4850, "Petit-Canal, Guadeloupe", 2),
+    (16.4190, -61.5220, "Port-Louis, Guadeloupe", 1),
+    (16.4680, -61.5000, "Anse-Bertrand, Guadeloupe", 1),
+    (16.1920, -61.5980, "Petit-Bourg, Guadeloupe", 2),
+    (16.1360, -61.5820, "Goyave, Guadeloupe", 1),
+    (16.0520, -61.5820, "Capesterre-Belle-Eau, Guadeloupe", 2),
+    (15.9840, -61.6440, "Trois-Rivières, Guadeloupe", 1),
+    (16.0040, -61.7160, "Basse-Terre & Saint-Claude, Guadeloupe", 2),
+    (16.0320, -61.6950, "Saint-Claude & Soufrière, Guadeloupe", 1),
+    (16.0620, -61.7550, "Vieux-Habitants, Guadeloupe", 1),
+    (16.1310, -61.7620, "Bouillante, Guadeloupe", 1),
+    (16.2310, -61.7780, "Pointe-Noire, Guadeloupe", 1),
+    (16.3060, -61.7850, "Deshaies, Guadeloupe", 1),
+    (16.3250, -61.6980, "Sainte-Rose, Guadeloupe", 2),
+    (16.2680, -61.6350, "Lamentin, Guadeloupe", 2),
+    # Marie-Galante, Les Saintes & La Désirade
+    (15.9050, -61.2800, "Grand-Bourg & Interior, Marie-Galante", 2),
+    (15.8990, -61.2320, "Capesterre-de-Marie-Galante, Guadeloupe", 1),
+    (15.9530, -61.3100, "Saint-Louis, Marie-Galante", 1),
+    (15.8670, -61.5820, "Terre-de-Haut, Les Saintes", 0),
+    (15.8560, -61.6340, "Terre-de-Bas, Les Saintes", 0),
+    (16.3060, -61.0760, "Beauséjour, La Désirade", 0),
+    # Saint-Martin & Saint-Barthélemy
+    (18.0675, -63.0800, "Marigot, Saint-Martin", 0),
+    (18.0980, -63.0520, "Grand-Case, Saint-Martin", 0),
+    (18.0740, -63.0350, "Quartier-d'Orléans & Orient Bay, Saint-Martin", 0),
+    (17.8970, -62.8480, "Gustavia, Saint-Barthélemy", 0),
+    (17.9020, -62.8280, "Saint-Jean & Lorient, Saint-Barthélemy", 0),
+]
+_FRENCH_ANTILLES_LYR = "ORTHOIMAGERY.ORTHOPHOTOS.1950-1965"
+
+
+def build_frenchantilles(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[247/248] Building IGN France Géoplateforme — French Caribbean Islands Historic Orthophotos (1950–1965)...", flush=True)
+    cache_file = (raw_cache / "frenchantilles_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_hub_cells(_FRENCH_ANTILLES_HUBS, half_lat=0.0028, step_mult=2.05, wms_order=True)
+        print(f"    [French Antilles] Probing {len(cells):,} candidate cells across 7 Caribbean islands (1950–1965)...", flush=True)
+
+        def _chk_fa(c):
+            cid, glat, glng, place, bb = c
+            u = (
+                f"{IGN_FR_WMS}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap"
+                f"&LAYERS={_FRENCH_ANTILLES_LYR}&STYLES=&CRS=EPSG:4326"
+                f"&BBOX={bb}&WIDTH=96&HEIGHT=96&FORMAT=image/png"
+            )
+            if _probe_nonblank_stdlib(u, max_white=0.03, max_black=0.04, min_std=22.0, min_bytes=6500, timeout=18, retries=2):
+                return {"cid": cid, "lat": glat, "lng": glng, "pl": place, "bb": bb}
+            return None
+
+        rows = []
+        with ThreadPoolExecutor(max_workers=10) as pool:
+            for res in pool.map(_chk_fa, cells):
+                if res is not None:
+                    rows.append(res)
+        print(f"    [French Antilles 1950–1965] {len(rows):,}/{len(cells):,} verified non-blank island frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"fa50_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        place = r["pl"]
+        title_s = clean_str(f"{place} — 1950–1965 Historic Aerial", max_len=145)
+        notes = clean_str(
+            f"{place} · 1950–1965 B&W Historic Orthophoto Survey · IGN France Géoplateforme (Licence Ouverte 2.0)",
+            max_len=185,
+        )
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, "1950–1965", 1958, notes, 640, 640, r["bb"], "fa50", None])
+
+    base_q = f"{IGN_FR_WMS}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={_FRENCH_ANTILLES_LYR}&STYLES=&CRS=EPSG:4326&BBOX={{v0}}&FORMAT=image/png"
+    url_rules = {
+        "fa50": {
+            "thumb": f"{base_q}&WIDTH=280&HEIGHT=280",
+            "preview": f"{base_q}&WIDTH=640&HEIGHT=640",
+            "full": f"{base_q}&WIDTH=960&HEIGHT=960",
+            "page": "https://remonterletemps.ign.fr/",
+        }
+    }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "frenchantilles",
+        "title": "IGN France Géoplateforme — French Caribbean Islands Historic Orthophotos (1950–1965)",
+        "shortTitle": "French Caribbean Historic Aerials (1950–1965)",
+        "badge": "ANT",
+        "city": "French Antilles (Caribbean) — Martinique, Guadeloupe, Marie-Galante, Les Saintes, La Désirade, Saint-Martin & Saint-Barthélemy",
+        "sourceUrl": "https://remonterletemps.ign.fr/",
+        "publisher": "Institut national de l'information géographique et forestière (IGN France — Géoplateforme)",
+        "rights": (
+            "1950–1965 historical B&W vertical aerial orthophotography across seven French Caribbean islands "
+            "(Martinique, Guadeloupe, Marie-Galante, Les Saintes, La Désirade, Saint-Martin, and Saint-Barthélemy), "
+            "openly published under Licence Ouverte / Etalab 2.0 via IGN Géoplateforme WMS."
+        ),
+        "center": [16.15, -61.55],
+        "zoom": 8,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 248. Government of Bermuda GIS — Historic Aerial Photography of Bermuda (1941–1997)
+BERMUDA_TILES_BASE = "https://tiles.arcgis.com/tiles/YFNj7IqppWGZsn5o/arcgis/rest/services"
+BERMUDA_SURVEYS = [
+    ("bda41", "Imagery_1941", "1941", 1941, "1941 WWII Historic B&W Aerial Survey (Government of Bermuda GIS)"),
+    ("bda62", "Imagery_1962", "1962", 1962, "1962 Historic B&W Aerial Survey (Government of Bermuda GIS)"),
+    ("bda81", "Imagery_1981", "1981", 1981, "1981 Vintage Color Aerial Survey (Government of Bermuda GIS)"),
+    ("bda97", "Imagery_1997_fixed", "1997", 1997, "1997 High-Res Color Aerial Survey (Government of Bermuda GIS)"),
+]
+_BERMUDA_HUBS = [
+    (32.2949, -64.7830, "City of Hamilton & Harbour, Bermuda", 2),
+    (32.3040, -64.7980, "Pembroke & Spanish Point, Bermuda", 2),
+    (32.3277, -64.8350, "Royal Naval Dockyard (Ireland Island), Bermuda", 2),
+    (32.3130, -64.8550, "Boaz & Watford Island, Bermuda", 1),
+    (32.3016, -64.8698, "Somerset Village, Sandys Parish, Bermuda", 2),
+    (32.2830, -64.8750, "Ely's Harbour & Fort Scaur, Sandys, Bermuda", 2),
+    (32.2640, -64.8620, "Port Royal & West Southampton, Bermuda", 2),
+    (32.2530, -64.8350, "Gibbs Hill & Southampton, Bermuda", 2),
+    (32.2620, -64.8080, "Horseshoe Bay & Warwick Parish, Bermuda", 2),
+    (32.2810, -64.7770, "Paget Parish & Elbow Beach, Bermuda", 2),
+    (32.3040, -64.7560, "Devonshire Parish & North Shore, Bermuda", 2),
+    (32.3228, -64.7366, "Flatts Village & Harrington Sound, Bermuda", 2),
+    (32.3140, -64.7230, "Smith's Parish & Spittal Pond, Bermuda", 2),
+    (32.3330, -64.7020, "Tucker's Town & Castle Harbour, Bermuda", 2),
+    (32.3480, -64.7260, "Bailey's Bay & Hamilton Parish, Bermuda", 2),
+    (32.3640, -64.6787, "St. David's & Kindley Field, Bermuda", 3),
+    (32.3818, -64.6780, "Town of St. George (UNESCO Heritage), Bermuda", 2),
+    (32.3880, -64.6680, "Fort St. Catherine & Tobacco Bay, St. George's, Bermuda", 1),
+]
+
+
+def build_bermudaaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[248/248] Building Government of Bermuda GIS — Historic Aerial Photography of Bermuda (1941–1997)...", flush=True)
+    cache_file = (raw_cache / "bermudaaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_wm_tile_cells(_BERMUDA_HUBS, zoom=16, step=1, xy_order=False)
+        print(f"    [Bermuda Aerials] Probing {len(cells):,} candidate z16 tiles across {len(BERMUDA_SURVEYS)} surveys...", flush=True)
+        # First identify land-bearing tiles on 1997 (crispest color) + 1962 (B&W), then check all 4 surveys on those tiles
+        rows = []
+        for rkey, svc, yr_lbl, yr_int, desc in BERMUDA_SURVEYS:
+            def _chk_bda(c, _svc=svc, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, rc = c
+                u = f"{BERMUDA_TILES_BASE}/{_svc}/MapServer/tile/16/{rc}"
+                if _probe_nonblank_stdlib(u, max_white=0.05, max_black=0.05, min_std=22.0, min_bytes=4500, timeout=16, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "rc": rc}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=12) as pool:
+                for res in pool.map(_chk_bda, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [Bermuda Aerials] {yr_lbl}: {ok:,}/{len(cells):,} verified island tiles", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']}", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 256, 256, r["rc"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, svc, _yrl, _yri, _desc in BERMUDA_SURVEYS:
+        tpl = f"{BERMUDA_TILES_BASE}/{svc}/MapServer/tile/16/{{v0}}"
+        url_rules[rkey] = {
+            "thumb": tpl,
+            "preview": tpl,
+            "full": tpl,
+            "page": f"{BERMUDA_TILES_BASE}/{svc}/MapServer",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "bermudaaerials",
+        "title": "Government of Bermuda GIS — Historic Aerial Photography of Bermuda (1941–1997)",
+        "shortTitle": "Bermuda Historic Aerials (1941–1997)",
+        "badge": "BDA",
+        "city": "Bermuda (West Indies / Atlantic) — Hamilton, St. George's, Royal Naval Dockyard, Somerset, Flatts, Paget, Warwick, Southampton & St. David's",
+        "sourceUrl": "https://portal.gov.bm/",
+        "publisher": "Government of Bermuda — Department of Planning / GIS Open Data Portal",
+        "rights": (
+            "1941 (WWII B&W), 1962 (B&W), 1981 (vintage color), and 1997 (color) historical aerial photography surveys "
+            "across the Bermuda islands, openly served via Government of Bermuda public ArcGIS tile services."
+        ),
+        "center": [32.315, -64.77],
+        "zoom": 12,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -32811,6 +33071,8 @@ BUILDERS = {
     "durbanaerials": build_durbanaerials,
     "adelaidearchives": build_adelaidearchives,
     "craigaura": build_craigaura,
+    "frenchantilles": build_frenchantilles,
+    "bermudaaerials": build_bermudaaerials,
 }
 
 

@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-22T20:39:13Z",
+  "updatedAt": "2026-12-22T21:25:00Z",
   "entries": [
     {
       "date": "2026-12-01",
@@ -2906,6 +2906,33 @@
       "url": "https://portal.spatial.nsw.gov.au/portal/home/item.html?id=2164e4ce151344c0ab8aacd0c4ab07fb",
       "status": "rejected",
       "reason": "eThekwini RasterCatalogueProject/AerialPhotography2001_R returned blank black frames (mean=0.0, std=0.0) and was excluded from durbanaerials; legacy data.sa.gov.au historic-photos-of-adelaide-metadata.csv returned HTTP 404 (superseded by live S3 ArchAdelPhotos.xml). Verified open backup held for a future run: NSW Spatial Services HAPE Historical Imagery WMTS (CC BY 4.0 Australia, hosted EPSG:3857 tile layers for 1947, 1954, 1955, 1965, 1966, 1969–1972, 1974–1980, 1982–1984, 1986–1998, and WollongongCityCouncil1955)."
+    },
+    {
+      "date": "2026-12-22",
+      "name": "IGN France Géoplateforme — French Caribbean Islands Historic Orthophotos (1950–1965)",
+      "slug": "frenchantilles",
+      "url": "https://remonterletemps.ign.fr/",
+      "status": "added",
+      "geolocatedCount": 615,
+      "uniqueLocationCount": 615,
+      "notes": "Strictly pre-2000 1950–1965 B&W vertical aerial orthophoto survey (ORTHOIMAGERY.ORTHOPHOTOS.1950-1965, Licence Ouverte / Etalab 2.0 via IGN Géoplateforme WMS FORMAT=image/png) across seven French Caribbean islands: Martinique (Fort-de-France, Saint-Pierre, Le Lamentin, Ducos, Le Marin, La Trinité, Le François, Le Robert), Guadeloupe (Pointe-à-Pitre, Basse-Terre, Le Gosier, Sainte-Anne, Saint-François, Le Moule, Capesterre-Belle-Eau, Sainte-Rose), Marie-Galante, Les Saintes, La Désirade, Saint-Martin (Marigot, Grand-Case), and Saint-Barthélemy (Gustavia). Zero overlap with Metropolitan ignfrance; strictly onshore hubs (620 m frames, max_white=0.03, min_std=22.0) to exclude offshore ocean seams; 2004 color layer excluded to stay 100% pre-2000. 25/25 Chromium loads verified and visually inspected."
+    },
+    {
+      "date": "2026-12-22",
+      "name": "Government of Bermuda GIS — Historic Aerial Photography of Bermuda (1941–1997)",
+      "slug": "bermudaaerials",
+      "url": "https://portal.gov.bm/",
+      "status": "added",
+      "geolocatedCount": 971,
+      "uniqueLocationCount": 304,
+      "notes": "Four complete strictly pre-2000 historical aerial photography surveys across Bermuda (1941 WWII pre-Kindley Field B&W, 1962 Cold War B&W, 1981 vintage color, and 1997 color) served via Government of Bermuda public ArcGIS tile services (Imagery_1941, Imagery_1962, Imagery_1981, Imagery_1997_fixed) covering City of Hamilton, Town of St. George (UNESCO World Heritage), Royal Naval Dockyard, Somerset, Flatts, Paget, Warwick, Southampton & St. David's. 25/25 Chromium loads verified and visually inspected."
+    },
+    {
+      "date": "2026-12-22",
+      "name": "Turn 36 Rejected Caribbean Leads & Deferred Backups (Karugeo, GeoMartinique, PR Planning Board GIS, Cayman LandInfo, Wikimedia Caribbean Pre-2000, Atlas Internado San Juan, NOAA PR 2002, City of Kingston ON Backup)",
+      "url": "https://www.karugeo.fr/geoserver/ows",
+      "status": "rejected",
+      "reason": "Karugeo (Guadeloupe) and GeoMartinique WMS GetCapabilities exposed 0 historical orthophoto layers; Puerto Rico Planning Board GIS (gis.jp.pr.gov) closed connections without response; Cayman Islands LandInfo (caymanlandinfo.ky) failed TLS verification (self-signed cert); Wikimedia Commons Caribbean pre-2000 street-level/postcard categories (Cuba, PR, Jamaica, Curaçao, Bahamas, Barbados, Tropenmuseum, RCE) yielded <250 geolocated items total (fails Gate 2); Atlas Internado San Juan (1951–1998) covered only a tiny ~4 km² Caño Martín Peña strip (<150 coordinates); NOAA Puerto Rico Imagery (2002) is post-2000 and overlaps existing puertoricoaerials; TNC SanJuan_1930s/1950s is San Juan River (Utah/CO), not Puerto Rico; Trinidad_1954_Aerial (ColoradoDOT_GIS) is Trinidad, Colorado. Verified non-Caribbean backup noted for future run: City of Kingston ON GIS (api.cityofkingston.ca AirPhoto 1953–1998)."
     }
   ]
 }
