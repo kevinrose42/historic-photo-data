@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-21T22:25:00Z",
+  "updatedAt": "2026-12-22T15:50:00Z",
   "entries": [
     {
       "date": "2026-12-01",
@@ -2815,6 +2815,23 @@
       "url": "https://jpsearch.go.jp/rdf/sparql",
       "status": "rejected",
       "reason": "Japan Search SPARQL returned only Aomori Prefecture (already integrated) with >=250 CC-licensed geolocated photos/postcards; Brasília IDE/DF, Coquitlam, New Westminster, Nanaimo, Gatineau, Dunedin, Gold Coast, Hobart, Henderson NC & Santa Barbara CA failed DNS; Recife, Basel-Landschaft, North Vancouver, Thunder Bay, Collin TX, Fresno CA & Whatcom WA timed out; Solothurn, Aargau, CRD Victoria, Christchurch, Queenstown, Cabarrus NC, Tarrant TX, Ventura CA & Richland SC failed strict Python TLS verification; Kitchener/Sudbury/College Station/Cobb/Tulsa returned HTTP 404/500/502; Gwinnett GA, Bexar TX & Deschutes OR exposed no historical aerial folders."
+    },
+    {
+      "date": "2026-12-22",
+      "name": "County of San Diego GIS (LUEG) — La Mesa, Lemon Grove & East County Historic Aerials (1995–1997)",
+      "slug": "sandiegoaerials",
+      "url": "https://gis-public.sandiegocounty.gov/arcgis/rest/services/COSDBaseMap_Imagery_Historical/MapServer",
+      "status": "added",
+      "geolocatedCount": 644,
+      "uniqueLocationCount": 326,
+      "notes": "Two strictly pre-2000 countywide historical aerial orthophoto surveys (1995 Black & White and 1997 Color Infrared) centered densely on La Mesa (La Mesa Village, Civic Center/Collier Park, Grossmont Center, Lake Murray, Helix High, West & North La Mesa) and Lemon Grove (Village/Giant Lemon, Massachusetts Ave, Federal Blvd, Skyline Dr, Imperial Ave, Palm St) plus Mount Helix, Spring Valley, Casa de Oro, Rolando/SDSU, El Cajon, Santee, Lakeside & San Diego Metro via County of San Diego public ArcGIS MapServer export. 30/30 Chromium loads verified with GitHub Pages Referer and visually inspected."
+    },
+    {
+      "date": "2026-12-22",
+      "name": "Turn 34 Rejected La Mesa, Lemon Grove & San Diego County Candidates (City of San Diego Enterprise_Aerial_1992/1999, City SD HRB_DESIGNATED_RESOURCES, UCSB collaboratory Mission tiles, UCSD Digital Collections, PastVu SD, Wikimedia SD historic cats, SanGIS/SANDAG/La Mesa platinum/CSU MALT/UCLA DC, East County municipal GIS)",
+      "url": "https://webmaps.sandiego.gov/arcgis/rest/services/Enterprise_Aerial_1992/MapServer",
+      "status": "rejected",
+      "reason": "City of San Diego Enterprise_Aerial_1992/1999/2002 returned blank white/gray stub layers (std=0.0, layer 0 'This layer is just to allow publishing'); City SD HRB_DESIGNATED_RESOURCES and AGOL Historic_Properties_SD contain vector attributes only with no photo URLs; UCSB collaboratory 1953/1964/1974 Mission tiles are TilesOnly 256px snippets outside La Mesa/Lemon Grove; UCSD Digital Collections is behind an Anubis proof-of-work bot challenge (Gate 3); PastVu had only 2 photos within 8 km of La Mesa/Lemon Grove (30 within 35 km) and Wikimedia Commons San Diego historic/postcard/East County categories yielded only 66 geolocated files (<500 Gate 2); SanGIS, SANDAG, City of La Mesa platinum, CSU MALT & UCLA DC failed strict Python TLS or timed out; El Cajon, Chula Vista, Santee & National City GIS hosts timed out or failed DNS."
     }
   ]
 }

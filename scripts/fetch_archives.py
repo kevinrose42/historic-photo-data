@@ -31527,6 +31527,141 @@ def build_cuzkczechia(out_dir: Path, raw_cache: Path | None) -> dict:
     return write_archive(out_dir, payload)
 
 
+# 240. County of San Diego GIS (LUEG) — La Mesa, Lemon Grove & East County Historic Aerials (1995–1997)
+COSD_HIST_BASE = "https://gis-public.sandiegocounty.gov/arcgis/rest/services/COSDBaseMap_Imagery_Historical/MapServer/export"
+COSD_HIST_SURVEYS = [
+    ("sd95", "show:85,86,87,88", "1995", 1995, "1995 Black & White Countywide Orthophoto Survey (County of San Diego GIS)"),
+    ("sd97", "show:82,83,84", "1997", 1997, "1997 Color-Infrared Countywide Orthophoto Survey (County of San Diego GIS)"),
+]
+_SANDIEGO_HUBS = [
+    # Core dense coverage: La Mesa, CA
+    (32.7678, -117.0231, "La Mesa Village (La Mesa Blvd & Palm Ave), CA", 2),
+    (32.7640, -117.0185, "La Mesa Civic Center & Collier Park, CA", 1),
+    (32.7795, -117.0110, "Grossmont Center & I-8, La Mesa, CA", 2),
+    (32.7810, -117.0435, "Lake Murray Dam & San Carlos, La Mesa, CA", 1),
+    (32.7595, -117.0390, "Helix High School & University Ave, La Mesa, CA", 2),
+    (32.7720, -117.0470, "West La Mesa (70th St & El Cajon Blvd), CA", 1),
+    (32.7905, -117.0230, "North La Mesa & Lake Murray Blvd, CA", 1),
+    (32.7735, -116.9990, "Grossmont Hospital & Grossmont Summit, La Mesa, CA", 1),
+    (32.7565, -117.0120, "La Mesa — Spring St & Campo Rd, CA", 1),
+    # Core dense coverage: Lemon Grove, CA
+    (32.7425, -117.0314, "Lemon Grove Village & The Giant Lemon (Broadway & Main), CA", 2),
+    (32.7470, -117.0440, "Lemon Grove — Massachusetts Ave & SR-94, CA", 1),
+    (32.7350, -117.0410, "Lemon Grove — Federal Blvd & College Grove, CA", 1),
+    (32.7280, -117.0290, "Lemon Grove South — Skyline Dr & Berry St, CA", 1),
+    (32.7375, -117.0215, "Lemon Grove East — Imperial Ave & Kempf St, CA", 1),
+    (32.7495, -117.0245, "Lemon Grove North — Palm St & SR-94, CA", 1),
+    # Immediate East County & Mid-City neighbors surrounding La Mesa & Lemon Grove
+    (32.7664, -116.9825, "Mount Helix Park & Amphitheater, CA", 2),
+    (32.7460, -116.9760, "Casa de Oro & Campo Rd, Spring Valley, CA", 1),
+    (32.7448, -116.9989, "Spring Valley — Bancroft Dr & Sweetwater, CA", 2),
+    (32.7240, -116.9950, "Spring Valley South — Jamacha Blvd & Paradise Valley, CA", 1),
+    (32.7757, -117.0719, "San Diego State University (SDSU) & Rolando, CA", 2),
+    (32.7585, -117.0580, "Rolando Village & College Area, San Diego, CA", 1),
+    (32.7390, -117.0640, "Encanto & Oak Park, San Diego, CA", 1),
+    (32.7975, -117.0420, "San Carlos & Cowles Mountain Trailhead, CA", 1),
+    (32.8050, -117.0070, "Fletcher Hills & Grossmont College, El Cajon, CA", 1),
+    (32.7948, -116.9625, "Downtown El Cajon (Main St & Magnolia Ave), CA", 2),
+    (32.8165, -116.9685, "Gillespie Field Airport, El Cajon, CA", 1),
+    (32.7435, -116.9355, "Rancho San Diego & Cuyamaca College, CA", 1),
+    (32.8384, -116.9739, "Santee Town Center & San Diego River, CA", 1),
+    (32.8572, -116.9222, "Lakeside Historic Maine Ave & Lindo Lake, CA", 1),
+    (32.7830, -117.1080, "Mission San Diego de Alcalá & Mission Valley East, CA", 1),
+    # Surrounding Greater San Diego Metro context
+    (32.7157, -117.1611, "Downtown San Diego & Embarcadero, CA", 1),
+    (32.7314, -117.1504, "Balboa Park & San Diego Zoo, CA", 1),
+    (32.7549, -117.1976, "Old Town San Diego & Presidio Hill, CA", 1),
+    (32.6781, -117.0992, "National City Historic Highland Ave, CA", 1),
+    (32.6401, -117.0842, "Chula Vista Third Ave Village, CA", 1),
+    (32.6859, -117.1831, "Coronado Village & Hotel del Coronado, CA", 1),
+]
+
+
+def build_sandiegoaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[240/240] Building County of San Diego GIS — La Mesa, Lemon Grove & East County Historic Aerials (1995–1997)...", flush=True)
+    cache_file = (raw_cache / "sandiegoaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_merc3857_hub_cells(_SANDIEGO_HUBS, half_m=380.0, step_mult=2.25)
+        print(f"    [San Diego / La Mesa / Lemon Grove] Built {len(cells):,} candidate EPSG:3857 cells across {len(COSD_HIST_SURVEYS)} historical surveys...", flush=True)
+        rows = []
+        for rkey, lyrs, yr_lbl, yr_int, desc in COSD_HIST_SURVEYS:
+            lyrs_q = urllib.parse.quote(lyrs)
+
+            def _chk_sd(c, _lq=lyrs_q, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, bb = c
+                if not (32.53 <= lat <= 33.50 and -117.58 <= lng <= -116.10):
+                    return None
+                u = (
+                    f"{COSD_HIST_BASE}?bbox={bb}&bboxSR=3857&imageSR=3857"
+                    f"&size=96,96&layers={_lq}&format=jpg&f=image"
+                )
+                if _probe_export_nonblank(u, max_white=0.05, max_black=0.05, min_std=22.0, timeout=20, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                for res in pool.map(_chk_sd, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [San Diego / La Mesa / Lemon Grove] {yr_lbl}: {ok:,}/{len(cells):,} verified frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        suffix = "B&W Historic Aerial" if r["rk"] == "sd95" else "Color-IR Historic Aerial"
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} {suffix}", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · County of San Diego Open Data GIS", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 480, 480, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, lyrs, _yrl, _yri, _desc in COSD_HIST_SURVEYS:
+        lyrs_q = urllib.parse.quote(lyrs)
+        url_rules[rkey] = {
+            "thumb": f"{COSD_HIST_BASE}?bbox={{v0}}&bboxSR=3857&imageSR=3857&size=256,256&layers={lyrs_q}&format=jpg&f=image",
+            "preview": f"{COSD_HIST_BASE}?bbox={{v0}}&bboxSR=3857&imageSR=3857&size=480,480&layers={lyrs_q}&format=jpg&f=image",
+            "full": f"{COSD_HIST_BASE}?bbox={{v0}}&bboxSR=3857&imageSR=3857&size=640,640&layers={lyrs_q}&format=jpg&f=image",
+            "page": "https://gis-public.sandiegocounty.gov/arcgis/rest/services/COSDBaseMap_Imagery_Historical/MapServer",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "sandiegoaerials",
+        "title": "County of San Diego GIS (LUEG) — La Mesa, Lemon Grove & East County Historic Aerials (1995–1997)",
+        "shortTitle": "La Mesa, Lemon Grove & San Diego Aerials (1995–97)",
+        "badge": "SDCA",
+        "city": "La Mesa, Lemon Grove, Mount Helix, Spring Valley, Casa de Oro, Grossmont, Lake Murray, Rolando, SDSU, El Cajon, Santee, Lakeside & San Diego, CA",
+        "sourceUrl": "https://gis-public.sandiegocounty.gov/arcgis/rest/services/COSDBaseMap_Imagery_Historical/MapServer",
+        "publisher": "County of San Diego Land Use and Environment Group (LUEG) — Public GIS Services",
+        "rights": (
+            "Countywide 1995 black-and-white and 1997 color-infrared historical orthophoto surveys covering La Mesa, "
+            "Lemon Grove, East County, and greater San Diego, openly served via County of San Diego public ArcGIS REST MapServer."
+        ),
+        "center": [32.756, -117.024],
+        "zoom": 13,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -31767,6 +31902,7 @@ BUILDERS = {
     "uruguay1966": build_uruguay1966,
     "bwaerials": build_bwaerials,
     "cuzkczechia": build_cuzkczechia,
+    "sandiegoaerials": build_sandiegoaerials,
 }
 
 
