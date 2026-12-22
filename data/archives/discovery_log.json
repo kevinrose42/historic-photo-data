@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-22T17:15:00Z",
+  "updatedAt": "2026-12-22T20:39:13Z",
   "entries": [
     {
       "date": "2026-12-01",
@@ -2869,6 +2869,43 @@
       "url": "https://gis.calgary.ca/arcgis/rest/services/pub_Orthophotos",
       "status": "rejected",
       "reason": "City of Calgary pub_Orthophotos exposes only CurrentOrthophoto (no historical decades); York Region ON Imagery folder is empty; Lithuania Geoportal gisc_ort10lt returns HTTP 401 Unauthorized; Latvia LGIA publicwfs WMS failed TLS/connection; Buenos Aires USIG WMS and Sardinia GeoserverRaster exposed no historical orthophoto raster layers in GetCapabilities (Canary Islands GRAFCAN 1951–1987 passed 24/24 Chromium and is deferred to a future daily run)."
+    },
+    {
+      "date": "2026-12-22",
+      "name": "eThekwini Municipality — Historic Aerial Photography of Durban, South Africa (1994–1999)",
+      "slug": "durbanaerials",
+      "url": "https://gis.durban.gov.za/",
+      "status": "added",
+      "geolocatedCount": 576,
+      "uniqueLocationCount": 215,
+      "notes": "Doubles dedicated African archive coverage: 1994 (0.8 m B&W), 1997 (1.0 m RGB), and 1999 (0.3 m RGB) aerial imagery across 28 Durban / eThekwini Metro neighborhoods (CBD, Harbour, Bluff, Umhlanga, Pinetown, Westville, Kloof, Umlazi, Chatsworth & Phoenix) via public eThekwini Corporate GIS ArcGIS ImageServer. 24/24 Chromium loads verified and visually inspected (AerialPhotography2001_R excluded after returning blank black frames)."
+    },
+    {
+      "date": "2026-12-22",
+      "name": "City of Adelaide Archives — Historic Photos of Adelaide, South Australia (1837–1980s)",
+      "slug": "adelaidearchives",
+      "url": "https://data.sa.gov.au/data/dataset/historic-photos-of-adelaide",
+      "status": "added",
+      "geolocatedCount": 942,
+      "uniqueLocationCount": 155,
+      "notes": "Street-level archival photographs (CC BY via data.sa.gov.au) joined from ArchAdelPhotos.xml to exact historic cadastral Town Acre polygon centroids in PartTownAcres.kmz via TA_NUM (filtering Format strictly to PHOTOGRAPH and pre-2000; 01/01/1000 placeholder dates normalized to Undated). Legacy CSV URL returned 404, replaced with live S3 XML + HTTPS Collection/ JPEG delivery (25/25 Chromium loads verified and visually inspected)."
+    },
+    {
+      "date": "2026-12-22",
+      "name": "CRAIG — Auvergne-Rhône-Alpes Historic Aerial Orthophotos (1948–1999, France)",
+      "slug": "craigaura",
+      "url": "https://www.craig.fr/",
+      "status": "added",
+      "geolocatedCount": 566,
+      "uniqueLocationCount": 341,
+      "notes": "Five pre-2000 open-data (Licence Ouverte) historical orthophoto layers via CRAIG public OGC WMS (1948–1954 IGN B&W, 1993 Isère, 1996 Clermont Communauté 25 cm, 1998 Isère, and 1999 Puy-de-Dôme & Rhône) across 32 Auvergne-Rhône-Alpes cities (Lyon, Clermont-Ferrand, Grenoble, Saint-Étienne, Annecy, Chambéry, Valence, Vichy, Moulins, Le Puy & Chamonix). 24/24 Chromium loads verified and visually inspected."
+    },
+    {
+      "date": "2026-12-22",
+      "name": "Turn 34 Rejected Sub-layers & Deferred Verified Backup (Durban AerialPhotography2001_R, Legacy Adelaide CSV, NSW HAPE 1947–1998 Backup)",
+      "url": "https://portal.spatial.nsw.gov.au/portal/home/item.html?id=2164e4ce151344c0ab8aacd0c4ab07fb",
+      "status": "rejected",
+      "reason": "eThekwini RasterCatalogueProject/AerialPhotography2001_R returned blank black frames (mean=0.0, std=0.0) and was excluded from durbanaerials; legacy data.sa.gov.au historic-photos-of-adelaide-metadata.csv returned HTTP 404 (superseded by live S3 ArchAdelPhotos.xml). Verified open backup held for a future run: NSW Spatial Services HAPE Historical Imagery WMTS (CC BY 4.0 Australia, hosted EPSG:3857 tile layers for 1947, 1954, 1955, 1965, 1966, 1969–1972, 1974–1980, 1982–1984, 1986–1998, and WollongongCityCouncil1955)."
     }
   ]
 }

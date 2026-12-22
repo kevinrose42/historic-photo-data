@@ -32114,6 +32114,456 @@ def build_maricopaaerials(out_dir: Path, raw_cache: Path | None) -> dict:
     return write_archive(out_dir, payload)
 
 
+def _probe_nonblank_stdlib(
+    url: str,
+    *,
+    max_white: float = 0.05,
+    max_black: float = 0.05,
+    min_std: float = 18.0,
+    min_bytes: int = 2400,
+    timeout: int = 18,
+    retries: int = 2,
+) -> bool:
+    """Validate raster image is non-blank; uses Pillow when installed, else stdlib byte-size check."""
+    try:
+        import PIL  # noqa: F401
+        return _probe_export_nonblank(
+            url,
+            max_white=max_white,
+            max_black=max_black,
+            min_std=min_std,
+            timeout=timeout,
+            retries=retries,
+        )
+    except ImportError:
+        data = _probe_fetch_bytes(url, timeout=timeout, retries=retries)
+        return bool(data and len(data) >= min_bytes)
+
+
+# 244. eThekwini Municipality Corporate GIS — Historic Aerial Photography of Durban, South Africa (1994–1999)
+DURBAN_ARCGIS_BASE = "https://gis.durban.gov.za/server/rest/services"
+DURBAN_SURVEYS = [
+    ("dbn94", "RasterCatalogueProject/AerialPhotography1994", "1994", 1994, "1994 Historic B&W Aerial Survey (0.8 m/px, eThekwini GIS)"),
+    ("dbn97", "AerialPhotography1997", "1997", 1997, "1997 Historic Color Aerial Survey (1.0 m/px, eThekwini GIS)"),
+    ("dbn99", "RasterCatalogueProject/Backdrop1999_tif", "1999", 1999, "1999 High-Res Color Aerial Survey (0.3 m/px, eThekwini GIS)"),
+]
+_DURBAN_HUBS = [
+    (-29.8587, 31.0218, "Durban CBD & City Hall, South Africa", 1),
+    (-29.8495, 31.0310, "Durban Beachfront & Golden Mile, South Africa", 1),
+    (-29.8690, 31.0450, "Durban Point Waterfront & Harbour Mouth, South Africa", 1),
+    (-29.8950, 31.0050, "Durban Harbour & Bluff, South Africa", 1),
+    (-29.8390, 31.0010, "Berea & Morningside, Durban, South Africa", 1),
+    (-29.8680, 30.9890, "Glenwood & Umbilo, Durban, South Africa", 1),
+    (-29.8190, 31.0080, "Stamford Hill & Greyville, Durban, South Africa", 1),
+    (-29.7910, 31.0380, "Durban North & Umgeni River, South Africa", 1),
+    (-29.7560, 31.0560, "La Lucia & Glenashley, Durban, South Africa", 1),
+    (-29.7250, 31.0660, "Umhlanga Rocks, South Africa", 1),
+    (-29.7080, 31.0380, "Mount Edgecombe, Durban, South Africa", 1),
+    (-29.6980, 31.0020, "Phoenix, Durban, South Africa", 1),
+    (-29.6440, 31.0490, "Verulam, KwaZulu-Natal, South Africa", 1),
+    (-29.7400, 30.9800, "KwaMashu, Durban, South Africa", 1),
+    (-29.7000, 30.9450, "Inanda, Durban, South Africa", 1),
+    (-29.7870, 30.9350, "Reservoir Hills & Newlands, Durban, South Africa", 1),
+    (-29.8360, 30.9320, "Westville, Durban, South Africa", 1),
+    (-29.8100, 30.8600, "Pinetown & New Germany, South Africa", 1),
+    (-29.7920, 30.8280, "Kloof, KwaZulu-Natal, South Africa", 1),
+    (-29.7820, 30.7680, "Hillcrest, KwaZulu-Natal, South Africa", 1),
+    (-29.8780, 30.9160, "Queensburgh & Malvern, Durban, South Africa", 1),
+    (-29.9150, 30.8880, "Chatsworth, Durban, South Africa", 1),
+    (-29.9390, 30.9380, "Lamontville & Mobeni, Durban, South Africa", 1),
+    (-29.9650, 30.9180, "Umlazi, Durban, South Africa", 1),
+    (-29.9880, 30.9340, "Isipingo & Prospecton, Durban, South Africa", 1),
+    (-29.9080, 30.9680, "Clairwood & Jacobs, Durban, South Africa", 1),
+    (-29.9410, 30.9850, "Merebank & Wentworth, Durban, South Africa", 1),
+    (-29.8820, 30.9550, "Cato Manor & Mayville, Durban, South Africa", 1),
+]
+
+
+def build_durbanaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[244/246] Building eThekwini Municipality — Historic Aerial Photography of Durban (1994–1999)...", flush=True)
+    cache_file = (raw_cache / "durbanaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_hub_cells(_DURBAN_HUBS, half_lat=0.0060, step_mult=2.25, wms_order=False)
+        print(f"    [Durban Aerials] Built {len(cells):,} candidate WGS84 cells across {len(DURBAN_SURVEYS)} surveys...", flush=True)
+        rows = []
+        for rkey, svc, yr_lbl, yr_int, desc in DURBAN_SURVEYS:
+            def _chk_dbn(c, _svc=svc, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, bb = c
+                if not (-30.00 <= lat <= -29.62 and 30.74 <= lng <= 31.12):
+                    return None
+                u = (
+                    f"{DURBAN_ARCGIS_BASE}/{_svc}/ImageServer/exportImage"
+                    f"?bbox={bb}&bboxSR=4326&imageSR=3857&size=128,128&format=jpg&f=image"
+                )
+                if _probe_nonblank_stdlib(u, max_white=0.05, max_black=0.05, min_std=22.0, min_bytes=2200, timeout=20, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                for res in pool.map(_chk_dbn, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [Durban Aerials] {yr_lbl}: {ok:,}/{len(cells):,} verified frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']}", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 480, 480, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, svc, _yrl, _yri, _desc in DURBAN_SURVEYS:
+        url_rules[rkey] = {
+            "thumb": f"{DURBAN_ARCGIS_BASE}/{svc}/ImageServer/exportImage?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=256,256&format=jpg&f=image",
+            "preview": f"{DURBAN_ARCGIS_BASE}/{svc}/ImageServer/exportImage?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=480,480&format=jpg&f=image",
+            "full": f"{DURBAN_ARCGIS_BASE}/{svc}/ImageServer/exportImage?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=640,640&format=jpg&f=image",
+            "page": f"{DURBAN_ARCGIS_BASE}/{svc}/ImageServer",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "durbanaerials",
+        "title": "eThekwini Municipality — Historic Aerial Photography of Durban, South Africa (1994–1999)",
+        "shortTitle": "Durban Historic Aerials (1994–1999)",
+        "badge": "DBN",
+        "city": "Durban / eThekwini Metro, KwaZulu-Natal, South Africa — CBD, Harbour, Bluff, Umhlanga, Pinetown, Westville, Kloof, Umlazi, Chatsworth & Phoenix",
+        "sourceUrl": "https://gis.durban.gov.za/",
+        "publisher": "eThekwini Municipality Corporate GIS Department (Durban, South Africa)",
+        "rights": (
+            "1994 (0.8 m B&W), 1997 (1.0 m RGB), and 1999 (0.3 m RGB) aerial imagery surveys served directly via "
+            "the public eThekwini Municipality Corporate GIS ArcGIS ImageServer (not mirrored or redistributed)."
+        ),
+        "center": [-29.858, 30.97],
+        "zoom": 11,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 245. City of Adelaide Archives — Historic Photos of Adelaide, South Australia (1837–1980s)
+ADELAIDE_XML_URL = "https://s3.ap-southeast-2.amazonaws.com/dmzweb.adelaidecitycouncil.com/OpenData/Historic_Photos/ArchAdelPhotos.xml"
+ADELAIDE_KMZ_URL = "https://s3.ap-southeast-2.amazonaws.com/dmzweb.adelaidecitycouncil.com/OpenData/Historic_Photos/PartTownAcres.kmz"
+ADELAIDE_IMG_BASE = "https://s3.ap-southeast-2.amazonaws.com/dmzweb.adelaidecitycouncil.com/OpenData/Historic_Photos/Collection"
+ADELAIDE_PAGE_URL = "https://data.sa.gov.au/data/dataset/historic-photos-of-adelaide"
+
+
+def build_adelaidearchives(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[245/246] Building City of Adelaide Archives — Historic Photos of Adelaide (1837–1980s)...", flush=True)
+    import zipfile
+    import xml.etree.ElementTree as ET
+
+    cache_file = (raw_cache / "adelaidearchives_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        kmz_bytes = _probe_fetch_bytes(ADELAIDE_KMZ_URL, timeout=30, retries=3)
+        xml_bytes = _probe_fetch_bytes(ADELAIDE_XML_URL, timeout=30, retries=3)
+        if not kmz_bytes or not xml_bytes:
+            raise RuntimeError("Failed to download City of Adelaide XML or Town Acres KMZ")
+
+        ta_coords: dict[str, tuple[float, float]] = {}
+        with zipfile.ZipFile(io.BytesIO(kmz_bytes)) as zf:
+            kml_name = next((n for n in zf.namelist() if n.lower().endswith(".kml")), zf.namelist()[0])
+            kml_text = zf.read(kml_name).decode("utf-8", errors="replace")
+        for pm in re.findall(r"<Placemark[^>]*>(.*?)</Placemark>", kml_text, re.S):
+            tds = dict(re.findall(r"<td>([^<]+)</td>\s*<td>([^<]*)</td>", pm))
+            ta_num = tds.get("TA_NUM", "").strip()
+            m_c = re.search(r"<coordinates>\s*([^<]+?)\s*</coordinates>", pm, re.S)
+            if not ta_num or not m_c:
+                continue
+            pts = []
+            for tok in re.split(r"\s+", m_c.group(1).strip()):
+                parts = tok.split(",")
+                if len(parts) >= 2:
+                    try:
+                        lng, lat = float(parts[0]), float(parts[1])
+                        if -34.96 <= lat <= -34.89 and 138.57 <= lng <= 138.63:
+                            pts.append((lat, lng))
+                    except ValueError:
+                        pass
+            if pts:
+                ta_coords[ta_num] = (
+                    round(sum(p[0] for p in pts) / len(pts), 5),
+                    round(sum(p[1] for p in pts) / len(pts), 5),
+                )
+        print(f"    [Adelaide] Loaded {len(ta_coords):,} Town Acre polygon centroids from PartTownAcres.kmz", flush=True)
+
+        root = ET.fromstring(xml_bytes)
+        rows = []
+        non_photo_re = re.compile(r"\b(printed notice|official notice|auction plan|floor plan)\b", re.I)
+        for rec in root.findall("ArchAdelPhotos"):
+            fmt = (rec.findtext("Format") or "").strip()
+            if "PHOTOGRAPH" not in fmt.upper():
+                continue
+            ta_raw = (rec.findtext("Town_Acre") or "").strip()
+            m_ta = re.match(r"^(\d{1,4})\b", ta_raw)
+            if not m_ta:
+                continue
+            ta_num = m_ta.group(1)
+            if ta_num not in ta_coords:
+                continue
+            img_raw = (rec.findtext("Image") or "").strip()
+            if not img_raw:
+                continue
+            fname = img_raw.replace("\\", "/").split("/")[-1].strip()
+            if not fname or ".." in fname or "/" in fname:
+                continue
+            rec_no = (rec.findtext("Record_Number") or fname).strip()
+            title_raw = (rec.findtext("Title") or "").strip()
+            if non_photo_re.search(title_raw):
+                continue
+            dt_raw = (rec.findtext("Date_Created") or "").strip()
+            ym = re.search(r"\b(\d{4})\b", dt_raw)
+            yr_int = int(ym.group(1)) if ym else None
+            if yr_int is not None and yr_int >= 2000:
+                continue
+            if yr_int is not None and yr_int < 1836:
+                yr_int = None
+            date_lbl = str(yr_int) if yr_int is not None else "Undated"
+            desc = (rec.findtext("Description") or "").strip()
+            copy_note = (rec.findtext("Copyright_Notes") or "").strip()
+            if copy_note.lower() in ("nil", "none", "n/a", "-"):
+                copy_note = ""
+            series = (rec.findtext("Series") or "").strip()
+            lat, lng = ta_coords[ta_num]
+            rows.append({
+                "id": rec_no,
+                "fn": fname,
+                "ta": ta_num,
+                "ta_raw": ta_raw,
+                "t": title_raw,
+                "d": desc,
+                "dl": date_lbl,
+                "y": yr_int,
+                "cn": copy_note,
+                "ser": series,
+                "lat": lat,
+                "lng": lng,
+            })
+        print(f"    [Adelaide] Matched {len(rows):,} pre-2000 archival photographs across Town Acres", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"adl_{re.sub(r'[^A-Za-z0-9_-]', '_', r['id'])}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        ta_label = f"Town Acre {r['ta']}"
+        if ";" in r.get("ta_raw", ""):
+            extra_lbl = clean_str(r["ta_raw"].split(";", 1)[1].strip(), max_len=60)
+            if extra_lbl:
+                ta_label = f"Town Acre {r['ta']} ({extra_lbl})"
+        title_s = clean_str(r["t"] or f"Adelaide — {ta_label}", max_len=145)
+        parts = [f"{ta_label}, Adelaide"]
+        if r.get("d"):
+            parts.append(r["d"])
+        if r.get("cn"):
+            parts.append(r["cn"])
+        if r.get("ser"):
+            parts.append(r["ser"])
+        notes = clean_str(" · ".join(parts), max_len=185)
+        yr_val = int(r["y"]) if r.get("y") is not None else None
+        buckets[(round(lat, 5), round(lng, 5))].append([
+            pid,
+            title_s,
+            r["dl"],
+            yr_val,
+            notes,
+            800,
+            600,
+            urllib.parse.quote(r["fn"]),
+            "adl",
+            None,
+        ])
+
+    url_rules = {
+        "adl": {
+            "thumb": f"{ADELAIDE_IMG_BASE}/{{v0}}",
+            "preview": f"{ADELAIDE_IMG_BASE}/{{v0}}",
+            "full": f"{ADELAIDE_IMG_BASE}/{{v0}}",
+            "page": ADELAIDE_PAGE_URL,
+        }
+    }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "adelaidearchives",
+        "title": "City of Adelaide Archives — Historic Photos of Adelaide, South Australia (1837–1980s)",
+        "shortTitle": "City of Adelaide Historic Photos (1837–1980s)",
+        "badge": "ADL",
+        "city": "Adelaide & North Adelaide, South Australia — King William St, Rundle St, Hindley St, Town Hall, GPO & Historic Town Acres",
+        "sourceUrl": ADELAIDE_PAGE_URL,
+        "publisher": "City of Adelaide Archives (Adelaide City Council, via data.sa.gov.au)",
+        "rights": (
+            "Licensed under Creative Commons Attribution (CC BY) by City of Adelaide via data.sa.gov.au; "
+            "photographs geolocated by exact historic cadastral Town Acre (PartTownAcres.kmz)."
+        ),
+        "center": [-34.9285, 138.6007],
+        "zoom": 14,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 246. CRAIG — Auvergne-Rhône-Alpes Historic Aerial Orthophotos, France (1948–1999)
+CRAIG_WMS_BASE = "https://wms.craig.fr/ortho"
+CRAIG_SURVEYS = [
+    ("chist", "ortho_histo", "1948–1954", 1951, "1948–1954 IGN Historic B&W Aerial Survey (50 cm, Auvergne-Rhône-Alpes)"),
+    ("c1993", "ortho_1993", "1993", 1993, "1993 IGN/CD38 Isère Aerial Orthophoto (50 cm)"),
+    ("c1996", "clermontco_1996", "1996", 1996, "1996 Clermont Communauté High-Res Aerial Orthophoto (25 cm)"),
+    ("c1998", "ortho_1998", "1998", 1998, "1998 IGN Isère Aerial Orthophoto (50 cm)"),
+    ("c1999", "ortho_1999", "1999", 1999, "1999 IGN Puy-de-Dôme & Rhône Aerial Orthophoto (50 cm)"),
+]
+_CRAIG_HUBS = [
+    (45.7640, 4.8357, "Lyon Historic Center & Presqu'île, France", 2),
+    (45.7670, 4.8800, "Villeurbanne, Rhône, France", 1),
+    (45.7772, 3.0870, "Clermont-Ferrand, Puy-de-Dôme, France", 2),
+    (45.1885, 5.7245, "Grenoble, Isère, France", 2),
+    (45.4397, 4.3872, "Saint-Étienne, Loire, France", 2),
+    (45.8992, 6.1294, "Annecy, Haute-Savoie, France", 1),
+    (45.5646, 5.9178, "Chambéry, Savoie, France", 1),
+    (44.9334, 4.8924, "Valence, Drôme, France", 1),
+    (46.1278, 3.4267, "Vichy, Allier, France", 1),
+    (46.5667, 3.3333, "Moulins, Allier, France", 1),
+    (46.3404, 2.6028, "Montluçon, Allier, France", 1),
+    (46.2044, 5.2257, "Bourg-en-Bresse, Ain, France", 1),
+    (45.0428, 3.8829, "Le Puy-en-Velay, Haute-Loire, France", 1),
+    (44.9306, 2.4448, "Aurillac, Cantal, France", 1),
+    (46.0392, 4.0686, "Roanne, Loire, France", 1),
+    (45.5240, 4.8750, "Vienne, Isère, France", 1),
+    (45.9896, 4.7186, "Villefranche-sur-Saône, Rhône, France", 1),
+    (46.3700, 6.4790, "Thonon-les-Bains, Haute-Savoie, France", 1),
+    (46.1930, 6.2340, "Annemasse, Haute-Savoie, France", 1),
+    (45.6915, 5.9174, "Aix-les-Bains, Savoie, France", 1),
+    (45.6758, 6.3927, "Albertville, Savoie, France", 1),
+    (45.9237, 6.8694, "Chamonix-Mont-Blanc, Haute-Savoie, France", 1),
+    (44.5586, 4.7508, "Montélimar, Drôme, France", 1),
+    (45.0462, 5.0508, "Romans-sur-Isère, Drôme, France", 1),
+    (45.8942, 3.1128, "Riom, Puy-de-Dôme, France", 1),
+    (45.5444, 3.2494, "Issoire, Puy-de-Dôme, France", 1),
+    (45.8542, 3.5486, "Thiers, Puy-de-Dôme, France", 1),
+    (45.5858, 5.2736, "Bourgoin-Jallieu, Isère, France", 1),
+    (45.3638, 5.5960, "Voiron, Isère, France", 1),
+    (45.4761, 4.5142, "Saint-Chamond, Loire, France", 1),
+    (45.4050, 4.2870, "Firminy, Loire, France", 1),
+    (44.6200, 4.3900, "Aubenas, Ardèche, France", 1),
+]
+
+
+def build_craigaura(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[246/246] Building CRAIG — Auvergne-Rhône-Alpes Historic Aerial Orthophotos (1948–1999)...", flush=True)
+    cache_file = (raw_cache / "craigaura_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_merc3857_hub_cells(_CRAIG_HUBS, half_m=620.0, step_mult=2.25)
+        print(f"    [CRAIG AURA] Built {len(cells):,} candidate EPSG:3857 cells across {len(CRAIG_SURVEYS)} vintages...", flush=True)
+        rows = []
+        for rkey, lyr, yr_lbl, yr_int, desc in CRAIG_SURVEYS:
+            def _chk_cg(c, _lyr=lyr, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, bb = c
+                if not (44.04 <= lat <= 46.81 and 2.02 <= lng <= 7.32):
+                    return None
+                u = (
+                    f"{CRAIG_WMS_BASE}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap"
+                    f"&LAYERS={_lyr}&STYLES=&CRS=EPSG:3857"
+                    f"&BBOX={bb}&WIDTH=96&HEIGHT=96&FORMAT=image/jpeg"
+                )
+                if _probe_nonblank_stdlib(u, max_white=0.05, max_black=0.05, min_std=20.0, min_bytes=2200, timeout=18, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                for res in pool.map(_chk_cg, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [CRAIG AURA] {lyr} ({yr_lbl}): {ok:,}/{len(cells):,} verified frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']} · Licence Ouverte", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 480, 480, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, lyr, _yrl, _yri, _desc in CRAIG_SURVEYS:
+        url_rules[rkey] = {
+            "thumb": f"{CRAIG_WMS_BASE}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={lyr}&STYLES=&CRS=EPSG:3857&BBOX={{v0}}&WIDTH=256&HEIGHT=256&FORMAT=image/jpeg",
+            "preview": f"{CRAIG_WMS_BASE}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={lyr}&STYLES=&CRS=EPSG:3857&BBOX={{v0}}&WIDTH=480&HEIGHT=480&FORMAT=image/jpeg",
+            "full": f"{CRAIG_WMS_BASE}?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS={lyr}&STYLES=&CRS=EPSG:3857&BBOX={{v0}}&WIDTH=640&HEIGHT=640&FORMAT=image/jpeg",
+            "page": "https://www.craig.fr/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "craigaura",
+        "title": "CRAIG — Auvergne-Rhône-Alpes Historic Aerial Orthophotos (1948–1999, France)",
+        "shortTitle": "Auvergne-Rhône-Alpes Historic Aerials (CRAIG)",
+        "badge": "AURA",
+        "city": "Auvergne-Rhône-Alpes, France — Lyon, Clermont-Ferrand, Grenoble, Saint-Étienne, Annecy, Chambéry, Valence, Vichy, Moulins, Le Puy & Chamonix",
+        "sourceUrl": "https://www.craig.fr/",
+        "publisher": "Centre Régional Auvergne-Rhône-Alpes de l'Information Géographique (CRAIG) & IGN",
+        "rights": (
+            "1948–1954 IGN historical aerial survey and 1993–1999 regional orthophotos published openly as Open Data "
+            "under Licence Ouverte via CRAIG public OGC WMS."
+        ),
+        "center": [45.65, 4.45],
+        "zoom": 8,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -32358,6 +32808,9 @@ BUILDERS = {
     "aucklandaerials": build_aucklandaerials,
     "estoniaaerials": build_estoniaaerials,
     "maricopaaerials": build_maricopaaerials,
+    "durbanaerials": build_durbanaerials,
+    "adelaidearchives": build_adelaidearchives,
+    "craigaura": build_craigaura,
 }
 
 
