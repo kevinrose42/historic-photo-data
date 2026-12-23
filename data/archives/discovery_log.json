@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-23T04:20:00Z",
+  "updatedAt": "2026-12-23T16:06:00Z",
   "entries": [
     {
       "date": "2026-12-01",
@@ -3004,6 +3004,31 @@
       "geolocatedCount": 2508,
       "uniqueLocationCount": 301,
       "notes": "Public Domain & CC-licensed mirror of USC Digital Library's California Historical Society Collection (predominantly C.C. Pierce / Title Insurance & Trust and George Wharton James negatives, 1850–1925) via Wikimedia Commons API. 3,727 files audited; 2,508 photos cleanly geolocated across 301 unique locations (top-1 share 6.6%) using USC exact coordinates (with swapped-pair/sign auto-fix), curated CA/AZ/NM/HI landmarks & LA streets, Mexico cities & GeoNames US.zip. Note: CHS-8375 (San Jose Post Office & Electric Light Tower) is NOT in this 3,727-file Commons subset. 24/24 (100%) random 500px thumb.wikimedia.org URLs verified HTTP 200 in headless Chromium."
+    },
+    {
+      "date": "2026-12-23",
+      "slug": "leowehrli",
+      "name": "ETH-Bibliothek Zürich — Leo Wehrli Expeditions (Africa, South America, Middle East & Europe, 1890s–1940s)",
+      "url": "https://commons.wikimedia.org/wiki/Category:ETH-BIB_Leo_Wehrli",
+      "status": "added",
+      "count": 3146,
+      "reason": "Open-licensed (CC BY-SA 4.0 / Public Domain) hand-colored glass lantern slides & expedition photos (1894–1952) by Leo Wehrli across 443 locations in Tunisia, Algeria, Egypt, Libya, Morocco, Senegal, Argentina, Chile, Brazil, Uruguay, Turkey, Israel, Palestine & Europe (only 3 overlapped smapshot). Geocoded via GeoNames cities500 (CC BY 4.0); 31/32 (96.9%) live images verified HTTP 200 in Chromium."
+    },
+    {
+      "date": "2026-12-23",
+      "slug": "timeatlaspostcards",
+      "name": "EPFL TimeAtlas — AI-Geolocated Historical Postcards (Europe, Egypt & Turkey, 1890s–1970s)",
+      "url": "https://zenodo.org/records/21918274",
+      "status": "added",
+      "count": 13821,
+      "reason": "CC BY 4.0 enriched Europeana postcards corpus from EPFL Time Machine / TimeAtlas (2026-08-11), filtered strictly to open rights (PDM/CC0/CC-BY/CC-BY-SA), postcard fronts only, ta:LandmarkLevel/ta:GeolocatedPlaceLevel coordinates, verified image hosts, and deduplicated against existing Europeana/INP/AKON/Germany archives. 3,261 distinct coordinates across 35+ countries incl. Egypt (178) & Turkey (170); 32/32 (100.0%) live images verified HTTP 200 in Chromium."
+    },
+    {
+      "date": "2026-12-23",
+      "name": "Turn 37 Rejected / Already-Integrated Leads (MUO Zagreb standalone, NLI Israel Europeana, Museum of Ethnography/World Culture Europeana, ELIA/MIET direct, Ekurhuleni SA, Kingston ON, DigitalNZ Clutha, GeoSampa 1940/1954, Tijuana/Annapolis/Whatcom AGOL, Nijmegen 2021651)",
+      "url": "https://api.europeana.eu/",
+      "status": "rejected",
+      "reason": "MUO Zagreb standalone already covered inside europeana shards (1,460 overlapping items); NLI Israel Europeana collapses 548/600 onto (31.0,35.0) centroid; Museum of Ethnography/World Culture Europeana lat<=35 collapse onto 9-10 country centroids; ELIA/MIET direct has heavy island/city centroid collapse (landmark-level postcards instead added via EPFL TimeAtlas); Ekurhuleni SA starts at 2002 (post-2000); api.cityofkingston.ca returned HTTP 503; DigitalNZ Clutha mixes 2013-2021 modern photos; GeoSampa 1940/1954 WFS grids hold 98/103 frames & Zenodo 10580163 serves ~2.8MB unthumbnailed JPEGs; Tijuana Postcards_FullRes (272) lacks image URLs, Annapolis Postcards (321) below 500, Whatcom uses Dropbox links; EPFL prefix 2021651 serves .ico stubs & 1190/ duplicates romaniapostcards."
     }
   ]
 }

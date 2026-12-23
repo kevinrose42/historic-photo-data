@@ -34371,6 +34371,700 @@ def build_uscchs(out_dir: Path, raw_cache: Path | None) -> dict:
     return write_archive(out_dir, payload)
 
 
+# ---------------------------------------------------------------------------
+# 254. ETH-Bibliothek Zürich — Leo Wehrli Expeditions (1890s–1940s)
+# ---------------------------------------------------------------------------
+_WEHRLI_CATS = [
+    # Africa
+    ("Category:ETH-BIB Leo Wehrli - Tunisia", "TN", "Tunisia"),
+    ("Category:ETH-BIB Leo Wehrli - Algeria", "DZ", "Algeria"),
+    ("Category:ETH-BIB Leo Wehrli - Egypt", "EG", "Egypt"),
+    ("Category:ETH-BIB Leo Wehrli - Libya", "LY", "Libya"),
+    ("Category:ETH-BIB Leo Wehrli - Morocco", "MA", "Morocco"),
+    ("Category:ETH-BIB Leo Wehrli - Senegal", "SN", "Senegal"),
+    # South America
+    ("Category:ETH-BIB Leo Wehrli - Argentina", "AR", "Argentina"),
+    ("Category:ETH-BIB Leo Wehrli - Chile", "CL", "Chile"),
+    ("Category:ETH-BIB Leo Wehrli - Brazil", "BR", "Brazil"),
+    ("Category:ETH-BIB Leo Wehrli - Uruguay", "UY", "Uruguay"),
+    ("Category:ETH-BIB Leo Wehrli - Colombia", "CO", "Colombia"),
+    # Middle East
+    ("Category:ETH-BIB Leo Wehrli - Turkey", "TR", "Turkey"),
+    ("Category:ETH-BIB Leo Wehrli - Israel", "IL", "Israel"),
+    ("Category:ETH-BIB Leo Wehrli - Palestine", "PS", "Palestine"),
+    # Europe & Mediterranean
+    ("Category:ETH-BIB Leo Wehrli - France", "FR", "France"),
+    ("Category:ETH-BIB Leo Wehrli - Croatia", "HR", "Croatia"),
+    ("Category:ETH-BIB Leo Wehrli - Greece", "GR", "Greece"),
+    ("Category:ETH-BIB Leo Wehrli - Italy", "IT", "Italy"),
+    ("Category:ETH-BIB Leo Wehrli - Germany", "DE", "Germany"),
+    ("Category:ETH-BIB Leo Wehrli - Romania", "RO", "Romania"),
+    ("Category:ETH-BIB Leo Wehrli - Spain", "ES", "Spain"),
+    ("Category:ETH-BIB Leo Wehrli - Malta", "MT", "Malta"),
+    ("Category:ETH-BIB Leo Wehrli - Austria", "AT", "Austria"),
+    ("Category:ETH-BIB Leo Wehrli - Bosnia and Herzegovina", "BA", "Bosnia & Herzegovina"),
+    ("Category:ETH-BIB Leo Wehrli - Hungary", "HU", "Hungary"),
+    ("Category:ETH-BIB Leo Wehrli - Montenegro", "ME", "Montenegro"),
+    ("Category:ETH-BIB Leo Wehrli - Slovenia", "SI", "Slovenia"),
+    ("Category:ETH-BIB Leo Wehrli - Poland", "PL", "Poland"),
+    ("Category:ETH-BIB Leo Wehrli - Portugal", "PT", "Portugal"),
+    ("Category:ETH-BIB Leo Wehrli - Ukraine", "UA", "Ukraine"),
+    ("Category:ETH-BIB Leo Wehrli - Monaco", "MC", "Monaco"),
+    ("Category:ETH-BIB Leo Wehrli - Norway", "NO", "Norway"),
+    ("Category:ETH-BIB Leo Wehrli - United Kingdom", "GB", "United Kingdom"),
+    ("Category:ETH-BIB Leo Wehrli - Serbia", "RS", "Serbia"),
+    ("Category:ETH-BIB Leo Wehrli - The Netherlands", "NL", "Netherlands"),
+    ("Category:ETH-BIB Leo Wehrli - Bulgaria", "BG", "Bulgaria"),
+    ("Category:ETH-BIB Leo Wehrli - Luxembourg", "LU", "Luxembourg"),
+]
+
+_WEHRLI_NON_PHOTO_RE = re.compile(
+    r"\b(Karte|Stadtplan|Grundriss|Lageplan|Plan|Diagramm|Schema|Profil|Tabelle|Vortrag|"
+    r"Skizze|Buch|Repro|Reproduktion|Geologie|Geolog|Zeichnung|Wappen|Flagge|Statistik|"
+    r"Tafel|Ausschnitt|Titelblatt|Uebersicht|Übersicht)\b",
+    re.I,
+)
+
+_WEHRLI_OPEN_LIC_RE = re.compile(r"(CC\s*BY|CC0|Public\s*domain|PD-)", re.I)
+
+_WEHRLI_EXONYMS = {
+    ("alexandria", "EG"): (31.2001, 29.9187, "Alexandria"),
+    ("cairo", "EG"): (30.0444, 31.2357, "Cairo"),
+    ("kairo", "EG"): (30.0444, 31.2357, "Cairo"),
+    ("luxor", "EG"): (25.6872, 32.6396, "Luxor"),
+    ("karnak", "EG"): (25.7188, 32.6573, "Karnak"),
+    ("gizeh", "EG"): (29.9792, 31.1342, "Giza"),
+    ("giza", "EG"): (29.9792, 31.1342, "Giza"),
+    ("assuan", "EG"): (24.0889, 32.8998, "Aswan"),
+    ("theben", "EG"): (25.7200, 32.6100, "Thebes"),
+    ("abydos", "EG"): (26.1850, 31.9189, "Abydos"),
+    ("sakkara", "EG"): (29.8713, 31.2165, "Saqqara"),
+    ("memphis", "EG"): (29.8447, 31.2509, "Memphis"),
+    ("tripolis", "LY"): (32.8872, 13.1913, "Tripoli"),
+    ("leptis magna", "LY"): (32.6396, 14.2906, "Leptis Magna"),
+    ("sabratha", "LY"): (32.8058, 12.4847, "Sabratha"),
+    ("timgad", "DZ"): (35.4850, 6.4686, "Timgad"),
+    ("djemila", "DZ"): (36.3208, 5.7361, "Djémila"),
+    ("tuggurt", "DZ"): (33.1053, 6.0580, "Touggourt"),
+    ("alger", "DZ"): (36.7538, 3.0588, "Algiers"),
+    ("el kantara", "DZ"): (35.2200, 5.7069, "El Kantara"),
+    ("el kantara schlucht", "DZ"): (35.2250, 5.7025, "El Kantara Gorge"),
+    ("st arnaud", "DZ"): (36.1528, 5.6902, "El Eulma (Saint-Arnaud)"),
+    ("sbeitla", "TN"): (35.2344, 9.1197, "Sbeitla"),
+    ("karthago", "TN"): (36.8529, 10.3233, "Carthage"),
+    ("carthago", "TN"): (36.8529, 10.3233, "Carthage"),
+    ("dougga", "TN"): (36.4225, 9.2186, "Dougga"),
+    ("el djem", "TN"): (35.2964, 10.7069, "El Djem"),
+    ("metalaui", "TN"): (34.3208, 8.4011, "Métlaoui"),
+    ("ksar beni barka", "TN"): (32.8936, 10.4272, "Ksar Beni Barka"),
+    ("fedallah", "MA"): (33.6866, -7.3829, "Mohammedia (Fédala)"),
+    ("molay idris", "MA"): (34.0544, -5.5219, "Moulay Idriss"),
+    ("marrakesch", "MA"): (31.6295, -7.9811, "Marrakech"),
+    ("constantinopel", "TR"): (41.0082, 28.9784, "Istanbul"),
+    ("konstantinopel", "TR"): (41.0082, 28.9784, "Istanbul"),
+    ("bosporus", "TR"): (41.1190, 29.0610, "Bosphorus"),
+    ("stambul", "TR"): (41.0082, 28.9784, "Istanbul"),
+    ("skutari", "TR"): (41.0214, 29.0153, "Üsküdar"),
+    ("aconcagua", "AR"): (-32.6532, -70.0109, "Aconcagua"),
+    ("nahuel huapi", "AR"): (-41.0933, -71.3375, "Nahuel Huapi"),
+    ("puerto blest", "AR"): (-41.0247, -71.8161, "Puerto Blest"),
+    ("tronador", "AR"): (-41.1575, -71.8842, "Cerro Tronador"),
+    ("cumbre de uspallata", "AR"): (-32.8253, -70.0706, "Cumbre de Uspallata"),
+    ("cristo redentor", "AR"): (-32.8251, -70.0707, "Cristo Redentor de los Andes"),
+    ("bariloche", "AR"): (-41.1335, -71.3103, "San Carlos de Bariloche"),
+    ("limay", "AR"): (-40.6667, -70.7500, "Río Limay"),
+    ("peulla", "CL"): (-41.0875, -72.0222, "Peulla"),
+    ("lago todos los santos", "CL"): (-41.1000, -72.2500, "Lago Todos los Santos"),
+    ("rio petrohue", "CL"): (-41.2000, -72.4200, "Río Petrohué"),
+    ("casa pangue", "CL"): (-41.0500, -71.8667, "Casa Pangue"),
+    ("corcovado", "BR"): (-22.9519, -43.2105, "Corcovado, Rio de Janeiro"),
+    ("rio", "BR"): (-22.9068, -43.1729, "Rio de Janeiro"),
+    ("mt carmel", "IL"): (32.7333, 35.0417, "Mount Carmel"),
+    ("mt tabor", "IL"): (32.6869, 35.3908, "Mount Tabor"),
+    ("kapernaum", "IL"): (32.8803, 35.5750, "Capernaum"),
+    ("jerusalem", "IL"): (31.7683, 35.2137, "Jerusalem"),
+    ("jerusalem", "PS"): (31.7683, 35.2137, "Jerusalem"),
+    ("totes meer", "PS"): (31.5000, 35.5000, "Dead Sea"),
+    ("totes meer", "IL"): (31.5000, 35.5000, "Dead Sea"),
+    ("ragusa", "HR"): (42.6507, 18.0944, "Dubrovnik"),
+    ("spalato", "HR"): (43.5081, 16.4402, "Split"),
+    ("athen", "GR"): (37.9838, 23.7275, "Athens"),
+    ("korfu", "GR"): (39.6243, 19.9217, "Corfu"),
+    ("rom", "IT"): (41.9028, 12.4964, "Rome"),
+    ("neapel", "IT"): (40.8518, 14.2681, "Naples"),
+    ("venedig", "IT"): (45.4408, 12.3155, "Venice"),
+    ("florenz", "IT"): (43.7696, 11.2558, "Florence"),
+    ("mailand", "IT"): (45.4642, 9.1900, "Milan"),
+    ("nizza", "FR"): (43.7102, 7.2620, "Nice"),
+    ("koln", "DE"): (50.9375, 6.9603, "Cologne"),
+    ("munchen", "DE"): (48.1351, 11.5820, "Munich"),
+    ("wien", "AT"): (48.2082, 16.3738, "Vienna"),
+    ("bukarest", "RO"): (44.4268, 26.1025, "Bucharest"),
+    ("lissabon", "PT"): (38.7223, -9.1393, "Lisbon"),
+}
+
+
+def _norm_place_token(s: str) -> str:
+    import unicodedata as _ud
+    s = _ud.normalize("NFKD", s).encode("ascii", "ignore").decode("ascii").lower()
+    return re.sub(r"[^a-z0-9]+", " ", s).strip()
+
+
+def _load_geonames_cities500(raw_cache: Path | None, wanted_cc: set[str]) -> dict:
+    import zipfile as _zf
+    candidates = []
+    if raw_cache:
+        candidates.append(raw_cache / "cities500.zip")
+    candidates.append(Path("/tmp/cities500.zip"))
+    zip_path = next((p for p in candidates if p.exists() and p.stat().st_size > 1_000_000), None)
+    if zip_path is None:
+        zip_path = candidates[0]
+        zip_path.parent.mkdir(parents=True, exist_ok=True)
+        print("  Downloading GeoNames cities500.zip (CC BY 4.0)...", flush=True)
+        req = urllib.request.Request(
+            "https://download.geonames.org/export/dump/cities500.zip",
+            headers={"User-Agent": APP_USER_AGENT},
+        )
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            zip_path.write_bytes(resp.read())
+
+    idx: dict[tuple[str, str], tuple[float, float, str, int]] = {}
+    with _zf.ZipFile(zip_path) as zf:
+        with zf.open("cities500.txt") as fh:
+            for raw in fh:
+                cols = raw.decode("utf-8", errors="ignore").rstrip("\n").split("\t")
+                if len(cols) < 15:
+                    continue
+                cc = cols[8]
+                if cc not in wanted_cc:
+                    continue
+                try:
+                    pop = int(cols[14] or 0)
+                    lat, lng = float(cols[4]), float(cols[5])
+                except ValueError:
+                    continue
+                disp = cols[1]
+                for nm in [cols[1], cols[2]] + (cols[3].split(",") if cols[3] else []):
+                    k = _norm_place_token(nm)
+                    if len(k) < 3:
+                        continue
+                    prev = idx.get((k, cc))
+                    if prev is None or pop > prev[3]:
+                        idx[(k, cc)] = (round(lat, 5), round(lng, 5), disp, pop)
+    # Share IL/PS aliases cleanly for Mandate-era slides
+    for (k, cc), val in list(idx.items()):
+        if cc == "PS" and (k, "IL") not in idx:
+            idx[(k, "IL")] = val
+        elif cc == "IL" and (k, "PS") not in idx:
+            idx[(k, "PS")] = val
+    return idx
+
+
+def _fetch_leowehrli_commons(cache_file: Path | None) -> list[dict]:
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        return [json.loads(line) for line in cache_file.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+    def api(params: dict) -> dict:
+        params = {**params, "format": "json"}
+        url = f"{COMMONS_API_URL}?{urllib.parse.urlencode(params)}"
+        last_err = None
+        for attempt in range(5):
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": APP_USER_AGENT, "Accept": "application/json"})
+                with urllib.request.urlopen(req, timeout=30) as resp:
+                    return json.loads(resp.read().decode("utf-8", errors="replace"))
+            except Exception as exc:
+                last_err = exc
+                time.sleep(2.0 * (attempt + 1))
+        raise RuntimeError(f"Commons API failed for leowehrli: {last_err}")
+
+    rows: list[dict] = []
+    seen_pid: set[str] = set()
+    for cat, cc, cname in _WEHRLI_CATS:
+        titles: list[str] = []
+        cmcontinue = None
+        while True:
+            p = {"action": "query", "list": "categorymembers", "cmtitle": cat, "cmtype": "file", "cmlimit": "500"}
+            if cmcontinue:
+                p["cmcontinue"] = cmcontinue
+            d = api(p)
+            titles.extend(m["title"] for m in d.get("query", {}).get("categorymembers", []))
+            cmcontinue = d.get("continue", {}).get("cmcontinue")
+            if not cmcontinue:
+                break
+            time.sleep(0.08)
+
+        for i in range(0, len(titles), 50):
+            d = api({
+                "action": "query",
+                "titles": "|".join(titles[i:i + 50]),
+                "prop": "imageinfo|coordinates",
+                "iiprop": "url|size|mime|extmetadata",
+                "iiextmetadatafilter": "DateTimeOriginal|LicenseShortName|ImageDescription|Artist",
+            })
+            for pg in (d.get("query", {}).get("pages") or {}).values():
+                pid = str(pg.get("pageid") or "")
+                if not pid or pid in seen_pid or pg.get("missing") is not None:
+                    continue
+                ii = (pg.get("imageinfo") or [{}])[0]
+                em = ii.get("extmetadata") or {}
+                co = (pg.get("coordinates") or [None])[0]
+                seen_pid.add(pid)
+                rows.append({
+                    "pageid": pid,
+                    "title": pg.get("title") or "",
+                    "cc": cc,
+                    "cname": cname,
+                    "mime": ii.get("mime") or "",
+                    "w": ii.get("width") or 0,
+                    "h": ii.get("height") or 0,
+                    "url": ii.get("url") or "",
+                    "dt": (em.get("DateTimeOriginal") or {}).get("value") or "",
+                    "lic": (em.get("LicenseShortName") or {}).get("value") or "",
+                    "desc": (em.get("ImageDescription") or {}).get("value") or "",
+                    "lat": co.get("lat") if co else None,
+                    "lng": co.get("lon") if co else None,
+                })
+            time.sleep(0.08)
+        print(f"    fetched {cname:22s}: {len(titles):4d} files (cum {len(rows)})", flush=True)
+
+    if cache_file:
+        cache_file.parent.mkdir(parents=True, exist_ok=True)
+        cache_file.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n", encoding="utf-8")
+    return rows
+
+
+def build_leowehrli(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[255/256] Building ETH-Bibliothek Zürich — Leo Wehrli Expeditions (1890s–1940s)...", flush=True)
+    cache_file = (raw_cache / "leowehrli_commons.jsonl") if raw_cache else None
+    recs = _fetch_leowehrli_commons(cache_file)
+    wanted_cc = {cc for _, cc, _ in _WEHRLI_CATS}
+    gn_idx = _load_geonames_cities500(raw_cache, wanted_cc)
+
+    buckets = defaultdict(list)
+    seen = set()
+    allowed_mimes = {"image/tiff", "image/jpeg", "image/png"}
+    for r in recs:
+        pid = str(r.get("pageid") or "").strip()
+        if not pid or pid in seen:
+            continue
+        mime = str(r.get("mime") or "").lower()
+        if mime not in allowed_mimes:
+            continue
+        w, h = int(r.get("w") or 0), int(r.get("h") or 0)
+        if w < 500 or h < 300:
+            continue
+        lic = clean_str(str(r.get("lic") or ""), max_len=40)
+        if not _WEHRLI_OPEN_LIC_RE.search(lic):
+            continue
+        raw_url = str(r.get("url") or "").split("?", 1)[0]
+        if not raw_url.startswith(WM_ORIG_PREFIX):
+            continue
+
+        raw_title = str(r.get("title") or "")
+        if raw_title.startswith("File:"):
+            raw_title = raw_title[5:]
+        clean_t = _WM_EXT_RE.sub("", raw_title).replace("_", " ").strip()
+        clean_t = re.sub(r"^ETH-BIB-", "", clean_t)
+        dia_m = re.search(r"-(Dia\s+[A-Za-z0-9-]+)\s*$", clean_t)
+        dia_id = dia_m.group(1) if dia_m else ""
+        subj = re.sub(r"-Dia\s+[A-Za-z0-9-]+\s*$", "", clean_t).strip(" ,;:-")
+        if not subj or _WEHRLI_NON_PHOTO_RE.search(subj):
+            continue
+
+        cc = r["cc"]
+        cname = r["cname"]
+        lat = lng = None
+        place = ""
+        if r.get("lat") is not None and r.get("lng") is not None:
+            try:
+                la, lo = float(r["lat"]), float(r["lng"])
+                if -90 <= la <= 90 and -180 <= lo <= 180 and (abs(la) > 0.05 or abs(lo) > 0.05):
+                    lat, lng, place = round(la, 5), round(lo, 5), cname
+            except ValueError:
+                pass
+
+        if lat is None:
+            segs = [s.strip() for s in re.split(r"[,;()]", subj) if s.strip()]
+            found = None
+            for s in segs[:4]:
+                ns = _norm_place_token(s)
+                if (ns, cc) in _WEHRLI_EXONYMS:
+                    found = _WEHRLI_EXONYMS[(ns, cc)]
+                    break
+                if (ns, cc) in gn_idx:
+                    found = gn_idx[(ns, cc)][:3]
+                    break
+            if not found:
+                words = _norm_place_token(subj).split()
+                for n in (3, 2, 1):
+                    for i in range(min(len(words) - n + 1, 8)):
+                        g = " ".join(words[i:i + n])
+                        if len(g) < 4:
+                            continue
+                        if (g, cc) in _WEHRLI_EXONYMS:
+                            found = _WEHRLI_EXONYMS[(g, cc)]
+                            break
+                        if (g, cc) in gn_idx and (n >= 2 or gn_idx[(g, cc)][3] >= 2500):
+                            found = gn_idx[(g, cc)][:3]
+                            break
+                    if found:
+                        break
+            if not found:
+                continue
+            lat, lng, place = found
+
+        dt_raw = re.sub(r"<[^>]+>", " ", str(r.get("dt") or ""))
+        dt_raw = re.sub(r"date\s+QS:.*$", "", dt_raw, flags=re.I).strip()
+        yr = extract_year(dt_raw) or extract_year_from_title(subj)
+        if yr and (yr < 1880 or yr > 1955):
+            continue
+        yr_lbl = str(yr) if yr else (clean_str(dt_raw, max_len=24) or "ca. 1900–1939")
+
+        rel = raw_url[len(WM_ORIG_PREFIX):]
+        parts = rel.split("/", 2)
+        if len(parts) != 3 or "|" in parts[2]:
+            continue
+        if mime == "image/tiff":
+            img_key, rule_key = rel, "tif"
+        elif len(parts[2]) > 155 and rel.lower().endswith((".jpg", ".jpeg")):
+            img_key, rule_key = rel, "long"
+        else:
+            img_key, rule_key = f"{parts[0]}/{parts[1]}|{parts[2]}", "default"
+
+        desc_txt = clean_str(re.sub(r"<[^>]+>", " ", str(r.get("desc") or "")), max_len=110)
+        notes_parts = [f"{place}, {cname}" if place and place.lower() != cname.lower() else cname]
+        if desc_txt and desc_txt.lower() != subj.lower():
+            notes_parts.append(desc_txt)
+        if dia_id:
+            notes_parts.append(dia_id)
+        notes_parts.append(f"Leo Wehrli · ETH-Bibliothek Zürich ({lic})")
+        notes = clean_str(" · ".join(notes_parts), max_len=300)
+
+        seen.add(pid)
+        buckets[(lat, lng)].append([pid, clean_str(subj, max_len=150), yr_lbl, yr, notes, w, h, img_key, rule_key])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "leowehrli",
+        "title": "ETH-Bibliothek Zürich — Leo Wehrli Expeditions (Africa, South America, Middle East & Europe, 1890s–1940s)",
+        "shortTitle": "Leo Wehrli Expeditions (ETH-Bibliothek)",
+        "badge": "LWZ",
+        "city": "Tunisia, Algeria, Egypt, Libya, Argentina, Chile, Turkey, Palestine & Europe",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/Category:ETH-BIB_Leo_Wehrli",
+        "publisher": "ETH-Bibliothek Zürich, Bildarchiv (Leo Wehrli Collection via Wikimedia Commons)",
+        "rights": (
+            "Open-licensed historical expedition photographs and hand-colored glass lantern slides (1890s–1940s) "
+            "by Swiss geologist Leo Wehrli (1870–1954), held by ETH-Bibliothek Zürich and shared via Wikimedia Commons "
+            "(CC BY-SA 4.0 / Public Domain). City-level locations geocoded via GeoNames cities500 (CC BY 4.0)."
+        ),
+        "center": [24.0, 5.0],
+        "zoom": 3,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": len(recs),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": WM_URL_RULES,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 256. EPFL TimeAtlas — Enriched Europeana Postcards (Zenodo 21918274)
+# ---------------------------------------------------------------------------
+_TA_VERIFIED_PFX = {
+    "09403", "440", "188", "437", "401", "122", "463", "267",
+    "2048128", "91698", "951", "916109", "2024914", "2021009",
+    "1236", "208", "378", "534", "808", "916105", "916106",
+    "9200454", "92085",
+}
+_TA_OPEN_RIGHTS = (
+    "publicdomain/mark", "publicdomain/zero",
+    "creativecommons.org/licenses/by/", "creativecommons.org/licenses/by-sa/",
+    "creativecommons.org/publicdomain/",
+)
+
+
+def _iter_epfl_postcards(zip_path: Path):
+    import zipfile as _zf
+    with _zf.ZipFile(zip_path) as zf:
+        entry = next(n for n in zf.namelist() if n.endswith(".json") and not n.startswith("__MACOSX"))
+        with zf.open(entry) as fh:
+            buf = ""
+            while True:
+                chunk = fh.read(1 << 20)
+                if not chunk:
+                    return
+                buf += chunk.decode("utf-8", errors="replace")
+                pos = buf.find('"items":[')
+                if pos != -1:
+                    buf = buf[pos + len('"items":['):]
+                    break
+            dec = json.JSONDecoder()
+            idx = 0
+            while True:
+                while idx < len(buf) and buf[idx] in " \t\r\n,":
+                    idx += 1
+                if idx >= len(buf):
+                    chunk = fh.read(1 << 20)
+                    if not chunk:
+                        return
+                    buf = chunk.decode("utf-8", errors="replace")
+                    idx = 0
+                    continue
+                if buf[idx] == "]":
+                    return
+                try:
+                    obj, end = dec.raw_decode(buf, idx)
+                    yield obj
+                    idx = end
+                except json.JSONDecodeError:
+                    chunk = fh.read(1 << 20)
+                    if not chunk:
+                        return
+                    buf = buf[idx:] + chunk.decode("utf-8", errors="replace")
+                    idx = 0
+
+
+def build_timeatlaspostcards(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[256/256] Building EPFL TimeAtlas — AI-Geolocated Historical Postcards...", flush=True)
+    zip_candidates = []
+    if raw_cache:
+        zip_candidates.append(raw_cache / "epfl_europeana_postcards_compact.zip")
+    zip_candidates.append(Path("/tmp/epfl_postcards/compact.zip"))
+    zip_path = next((p for p in zip_candidates if p.exists() and p.stat().st_size > 50_000_000), None)
+    if zip_path is None:
+        zip_path = zip_candidates[0]
+        zip_path.parent.mkdir(parents=True, exist_ok=True)
+        print("  Downloading Zenodo 21918274 compact corpus (~187 MB)...", flush=True)
+        url = "https://zenodo.org/api/records/21918274/files/enriched_europeana_postcards_geospatial_metadata_corpus_compact.json.zip/content"
+        req = urllib.request.Request(url, headers={"User-Agent": APP_USER_AGENT})
+        with urllib.request.urlopen(req, timeout=300) as resp, zip_path.open("wb") as out_fh:
+            while True:
+                blk = resp.read(1 << 20)
+                if not blk:
+                    break
+                out_fh.write(blk)
+
+    # Deduplicate against already-integrated Europeana archives in out_dir
+    existing_ids: set[str] = set()
+    for fn in (
+        "romaniapostcards.json", "germanypostcards.json", "akonpostcards.json",
+        "veriamacedonia.json", "athensmuseum.json", "rcenetherlands.json",
+    ):
+        fp = out_dir / fn
+        if fp.exists():
+            try:
+                j = json.loads(fp.read_text(encoding="utf-8"))
+                for loc in j.get("locations", []):
+                    for ph in loc[2]:
+                        existing_ids.add(str(ph[0]))
+            except Exception:
+                pass
+    for fp in sorted((out_dir / "shards").glob("europeana_*.json")) if (out_dir / "shards").exists() else []:
+        try:
+            j = json.loads(fp.read_text(encoding="utf-8"))
+            for loc in j.get("locations", []):
+                for ph in loc[2]:
+                    existing_ids.add(str(ph[0]))
+        except Exception:
+            pass
+
+    buckets = defaultdict(list)
+    seen = set()
+    scanned = 0
+    for it in _iter_epfl_postcards(zip_path):
+        scanned += 1
+        tgt = it.get("target") or {}
+        scope_id = str((tgt.get("scope") or {}).get("id") or "")
+        m_pid = re.search(r"/item/([^/]+)/(.+)$", scope_id)
+        if not m_pid:
+            continue
+        pfx, local_id = m_pid.group(1), m_pid.group(2)
+        if pfx == "1190" or pfx not in _TA_VERIFIED_PFX:
+            continue
+        pid = f"{pfx}/{local_id}"
+        if pid in seen or pid in existing_ids:
+            continue
+
+        src_tgt = tgt.get("source") or {}
+        img_id = str(src_tgt.get("id") or "").strip()
+        if not img_id or ".ico" in img_id.lower() or "placeholder" in img_id.lower():
+            continue
+        rid = str((src_tgt.get("edm:rights") or {}).get("id") or "").lower()
+        if not any(tok in rid for tok in _TA_OPEN_RIGHTS):
+            continue
+
+        is_rev = False
+        best_ll = None
+        best_rk = -1
+        place_name = ""
+        city_name = ""
+        country_name = ""
+        desc_en = ""
+        year = None
+        year_lbl = "Historic"
+
+        for b in it.get("body") or []:
+            if not isinstance(b, dict):
+                continue
+            purp = b.get("purpose")
+            src = b.get("source") if isinstance(b.get("source"), dict) else {}
+            if purp == "classifying":
+                ca = str((src.get("classifiedAs") or {}).get("id") or "")
+                if ca.endswith("/postcard-reverse") and src.get("value") is True:
+                    is_rev = True
+                    break
+            elif purp == "describing" and not desc_en:
+                val = str(b.get("value") or "").strip()
+                if val:
+                    desc_en = clean_str(val, max_len=160)
+            elif isinstance(purp, dict) and "dating" in str(purp.get("id") or ""):
+                pl = str(src.get("skos:prefLabel") or "").strip()
+                beg = src.get("edm:begin")
+                bv = beg.get("@value") if isinstance(beg, dict) else beg
+                yv = extract_year(bv) or extract_year(pl)
+                if yv and 1840 <= yv <= 1999:
+                    year = yv
+                    year_lbl = clean_str(pl, max_len=24) or str(yv)
+            elif purp == "identifying":
+                lvl = str(src.get("identificationLevel") or "")
+                if lvl == "ta:CountryLevel" and not country_name:
+                    country_name = clean_str(str(src.get("skos:prefLabel") or src.get("gn:name") or ""), max_len=40)
+                elif lvl == "ta:CityLevel" and not city_name:
+                    city_name = clean_str(str(src.get("skos:prefLabel") or src.get("gn:name") or ""), max_len=50)
+                elif lvl in ("ta:LandmarkLevel", "ta:GeolocatedPlaceLevel", "ta:BuildingLevel", "ta:StreetLevel"):
+                    sp = src.get("dcterms:spatial") if isinstance(src.get("dcterms:spatial"), dict) else src
+                    lat_v = sp.get("wgs84_pos:lat")
+                    lng_v = sp.get("wgs84_pos:long")
+                    if lat_v is not None and lng_v is not None:
+                        try:
+                            la, lo = float(lat_v), float(lng_v)
+                            if -60.0 <= la <= 72.0 and -170.0 <= lo <= 170.0 and (abs(la) > 0.05 or abs(lo) > 0.05):
+                                rk = 2 if lvl in ("ta:LandmarkLevel", "ta:BuildingLevel", "ta:StreetLevel") else 1
+                                if rk > best_rk:
+                                    best_rk = rk
+                                    best_ll = (round(la, 5), round(lo, 5))
+                                    place_name = clean_str(str(src.get("schema:name") or src.get("skos:prefLabel") or ""), max_len=70)
+                        except ValueError:
+                            pass
+
+        if is_rev or not best_ll:
+            continue
+        if year is not None and year > 1999:
+            continue
+
+        # Strip raw wiki/filename prefixes if present in place labels
+        place_name = re.sub(r"^File:", "", place_name, flags=re.I).strip()
+        place_name = re.sub(r"\.(?:jpe?g|png|tif?f)$", "", place_name, flags=re.I).strip()
+        city_name = re.sub(r"^File:", "", city_name, flags=re.I).strip()
+
+        # Choose verified compact URL rule
+        img_key = ""
+        rule_key = "default"
+        if pfx == "09403" and img_id.startswith("https://gams.uni-graz.at/iiif/") and "/full/" in img_id:
+            img_key = img_id[len("https://gams.uni-graz.at/iiif/"):].split("/full/", 1)[0]
+            rule_key = "graz"
+        elif img_id.startswith("https://image-timemachine.epfl.ch/iiif/3/europeana%2Fpostcards%2F") and "/full/" in img_id:
+            img_key = img_id[len("https://image-timemachine.epfl.ch/iiif/3/europeana%2Fpostcards%2F"):].split("/full/", 1)[0]
+            rule_key = "epfl"
+        elif pfx == "267" and img_id.startswith("https://bdt.bibcom.trento.it/"):
+            img_key = img_id[len("https://bdt.bibcom.trento.it/"):]
+            rule_key = "trento"
+        else:
+            img_key = urllib.parse.quote(img_id, safe="")
+            rule_key = "default"
+
+        loc_parts = [p for p in (place_name, city_name, country_name) if p]
+        loc_dedup = []
+        for lp in loc_parts:
+            if not any(lp.lower() == x.lower() for x in loc_dedup):
+                loc_dedup.append(lp)
+        loc_str = ", ".join(loc_dedup) or "Europe"
+
+        if place_name and city_name and place_name.lower() != city_name.lower():
+            title = f"{place_name}, {city_name}"
+        elif place_name:
+            title = place_name
+        elif city_name:
+            title = f"{city_name} Vintage Postcard"
+        else:
+            title = f"Historical Postcard ({country_name or pfx})"
+        title = re.sub(r"^File:", "", title, flags=re.I).strip()
+
+        if "publicdomain/mark" in rid:
+            lic_lbl = "PDM 1.0"
+        elif "publicdomain/zero" in rid:
+            lic_lbl = "CC0"
+        elif "by-sa" in rid:
+            lic_lbl = "CC BY-SA"
+        else:
+            lic_lbl = "CC BY"
+
+        notes_parts = [loc_str]
+        if desc_en:
+            notes_parts.append(desc_en)
+        notes_parts.append(f"EPFL TimeAtlas / Europeana ({lic_lbl})")
+        notes = clean_str(" · ".join(notes_parts), max_len=280)
+
+        seen.add(pid)
+        buckets[best_ll].append([pid, clean_str(title, max_len=120), year_lbl, year, notes, 500, 330, img_key, rule_key])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "timeatlaspostcards",
+        "title": "EPFL TimeAtlas — AI-Geolocated Historical Postcards (Europe, Egypt & Turkey, 1890s–1970s)",
+        "shortTitle": "TimeAtlas Postcards (EPFL / Europeana)",
+        "badge": "TA",
+        "city": "Germany, Austria, Sweden, Italy, Greece, Egypt, Turkey, Czechia, Spain & 25+ Countries",
+        "sourceUrl": "https://zenodo.org/records/21918274",
+        "publisher": "EPFL Time Machine / TimeAtlas (Enriched Europeana Postcards Corpus, Zenodo 21918274)",
+        "rights": (
+            "Open-licensed historical postcards enriched with landmark-level AI geolocation by EPFL TimeAtlas "
+            "(Zenodo 21918274, metadata CC BY 4.0; postcard fronts only, excluding reverse scans). Individual "
+            "postcards carry Public Domain Mark 1.0, CC0, CC BY, or CC BY-SA licenses — see linked Europeana records."
+        ),
+        "center": [47.5, 14.0],
+        "zoom": 4,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": scanned,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://api.europeana.eu/thumbnail/v2/url.json?uri={v}&size=w400",
+                "preview": "https://api.europeana.eu/thumbnail/v2/url.json?uri={v}&type=IMAGE",
+                "full": "https://api.europeana.eu/thumbnail/v2/url.json?uri={v}&type=IMAGE",
+                "page": "https://www.europeana.eu/item/{id}",
+            },
+            "graz": {
+                "thumb": "https://gams.uni-graz.at/iiif/{v}/full/500,/0/default.jpg",
+                "preview": "https://gams.uni-graz.at/iiif/{v}/full/800,/0/default.jpg",
+                "full": "https://gams.uni-graz.at/iiif/{v}/full/1200,/0/default.jpg",
+                "page": "https://www.europeana.eu/item/{id}",
+            },
+            "epfl": {
+                "thumb": "https://image-timemachine.epfl.ch/iiif/3/europeana%2Fpostcards%2F{v}/full/500,/0/default.jpg",
+                "preview": "https://image-timemachine.epfl.ch/iiif/3/europeana%2Fpostcards%2F{v}/full/800,/0/default.jpg",
+                "full": "https://image-timemachine.epfl.ch/iiif/3/europeana%2Fpostcards%2F{v}/full/1200,/0/default.jpg",
+                "page": "https://www.europeana.eu/item/{id}",
+            },
+            "trento": {
+                "thumb": "https://bdt.bibcom.trento.it/{v}",
+                "preview": "https://bdt.bibcom.trento.it/{v}",
+                "full": "https://bdt.bibcom.trento.it/{v}",
+                "page": "https://www.europeana.eu/item/{id}",
+            },
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -34625,6 +35319,8 @@ BUILDERS = {
     "bancrofteqf1906": build_bancrofteqf1906,
     "bancroftpostcards": build_bancroftpostcards,
     "uscchs": build_uscchs,
+    "leowehrli": build_leowehrli,
+    "timeatlaspostcards": build_timeatlaspostcards,
 }
 
 
