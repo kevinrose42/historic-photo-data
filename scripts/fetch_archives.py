@@ -32824,6 +32824,380 @@ def build_bermudaaerials(out_dir: Path, raw_cache: Path | None) -> dict:
     return write_archive(out_dir, payload)
 
 
+# 249 & 250. San José Public Library (California Room) — Public Domain Historic Photos & Postcards
+SJPL_CDM_BASE = "https://digitalcollections.sjlibrary.org"
+_SJPL_SKIP_TITLE_RE = re.compile(
+    r"sea\s+gull|woodpeckers|california\s+condor|california\s+quail|bookplate|"
+    r"refracting\s+telescope|photo\s+album|fighting\s+with\s+a\s+bear|"
+    r"giant\s+redwoods|climbing\s+rose\s+bush|matillja\s+poppies|ernestine\s+schumann-heink",
+    re.I,
+)
+# Coordinates verified via U.S. Census Batch Geocoder & OpenStreetMap/Nominatim.
+_SJPL_LANDMARKS = [
+    # Plaza de César Chávez / Old City Hall vantage first (keeps views FROM City Hall at the camera position)
+    (r"looking\s+north\s+from\s+old\s+san\s+jose\s+city\s+hall|city\s+hall\s+looking\s+north\s+up\s+market|city\s+hall\s+park|cesar\s+chavez\s+plaza|plaza\s+de\s+cesar\s+chavez|city\s+hall\s+plaza|old\s+san\s+jose\s+city\s+hall|san\s+jose\s+city\s+hall|san\s+jose['’]s?\s+city\s+hall|city\s+hall,\s+san\s+jose|main\s+entrance\s+to\s+city\s+hall|state\s*house\s+replica|first\s+state\s+house|state\s+capitol\s+replica|the\s+plaza\s+in\s+1899", (37.33185, -121.88940, "Plaza de César Chávez (Old City Hall), San Jose")),
+    (r"electric\s+(?:light\s+)?tower|market\s+(?:st(?:reet)?\s+)?(?:and|&)\s+santa\s+clara|light\s+tower", (37.33539, -121.89208, "Market & Santa Clara Streets, San Jose")),
+    (r"kensington\s+post\s+office", (37.33367, -121.89004, "Kensington / San Jose, CA")),
+    (r"(?:san\s+jose\s+)?(?:main\s+)?post\s+office|post\s+office\s+building", (37.33367, -121.89004, "Old San Jose Post Office (110 S. Market), San Jose")),
+    (r"st\.?\s*joseph['’]?s?\s+(?:roman\s+catholic\s+)?(?:cathedral|church)|saint\s+joseph['’]?s?\s+(?:roman\s+catholic\s+)?(?:cathedral|church)", (37.33410, -121.89048, "Cathedral Basilica of St. Joseph, San Jose")),
+    (r"pacific\s+hotel", (37.33454, -121.89128, "Pacific Hotel, S. Market St., San Jose")),
+    (r"south\s+market\s+street|s\.?\s*market\s+st", (37.33330, -121.89010, "South Market Street, San Jose")),
+    (r"market\s+and\s+bassett|bassett\s+street\s+station", (37.33991, -121.89531, "Market & Bassett St. Station, San Jose")),
+    (r"39\s+north\s+market|st\.?\s*charles\s+hotel", (37.33611, -121.89263, "39 N. Market St., San Jose")),
+    (r"44-?48\s+north\s+market|j\.?\s*s\.?\s*williams", (37.33628, -121.89259, "44–48 N. Market St., San Jose")),
+    (r"auditorium\s+rink", (37.33045, -121.88949, "Auditorium Rink (Market & San Carlos), San Jose")),
+    (r"civic\s+auditorium", (37.33045, -121.88949, "San Jose Civic Auditorium, San Jose")),
+    (r"on\s+market\s+street|north\s+on\s+market\s+street", (37.33460, -121.89100, "Market Street, San Jose")),
+    # St. James Park & North First / North Third / North Fifth
+    (r"scottish\s+rite\s+temple", (37.34006, -121.89053, "Scottish Rite Temple, N. 3rd St., San Jose")),
+    (r"sainte\s+claire\s+club", (37.33984, -121.89133, "Sainte Claire Club, N. 2nd & St. James, San Jose")),
+    (r"hall\s+of\s+records|hall\s+of\s+justice|county\s+court\s*house|courthouse\s+and\s+hall|santa\s+clara\s+county\s+court", (37.33891, -121.89269, "Santa Clara County Courthouse & Hall of Records, San Jose")),
+    (r"hotel\s+(?:saint|st\.?)\s+james|st\.?\s+james\s+hotel", (37.33798, -121.89200, "Hotel St. James, N. 1st St., San Jose")),
+    (r"first\s+presbyterian\s+church", (37.33788, -121.88907, "First Presbyterian Church, N. 3rd St., San Jose")),
+    (r"christian\s+science\s+church", (37.33960, -121.88985, "St. James Park (Christian Science Church), San Jose")),
+    (r"saint\s+james\s+park|st\.?\s*james\s+park|company\s+b\s+encampment|mckinley\s+(?:statue|monument)", (37.33916, -121.89068, "St. James Park, San Jose")),
+    (r"hotel\s+vendome|vendome\s+hotel", (37.34224, -121.89518, "Hotel Vendome, N. 1st St., San Jose")),
+    (r"460\s+north\s+fifth|dougherty\s+house", (37.34592, -121.89201, "Dougherty House, 460 N. 5th St., San Jose")),
+    (r"kuwabara\s+hospital", (37.34817, -121.89386, "Kuwabara Hospital, 565 N. 5th St., San Jose")),
+    (r"third\s+street.*hensley|hensley\s+avenue", (37.34589, -121.89487, "N. 3rd St. & Hensley Ave., San Jose")),
+    (r"hensley\s+house", (37.34540, -121.89470, "Hensley House, N. 3rd St., San Jose")),
+    (r"first\s+street\s+and\s+jackson\s+street", (37.34840, -121.89620, "N. First & Jackson Streets, San Jose")),
+    # Downtown First, Second, Third, Santa Clara & San Fernando corridors
+    (r"135\s+south\s+first|bloom['’]?s?\s+shoe", (37.33378, -121.88887, "135 S. First St., San Jose")),
+    (r"217\s+south\s+first|l\.?\s*lion\s+(?:and|&)\s+sons", (37.33265, -121.88803, "217 S. First St., San Jose")),
+    (r"hotel\s+montgomery|montgomery\s+hotel", (37.33271, -121.88807, "Hotel Montgomery, 211 S. First St., San Jose")),
+    (r"30\s+south\s+(?:first|frist)|o['’]?brien['’]?s?\s+candy", (37.33558, -121.89004, "30 S. First St., San Jose")),
+    (r"156\s+south\s+third|quilty['’]?s?\s+home", (37.33434, -121.88627, "C.W. Quilty House, 156 S. 3rd St., San Jose")),
+    (r"bank\s+of\s+italy|8\s+south\s+first", (37.33593, -121.89030, "Bank of Italy Building, First & Santa Clara, San Jose")),
+    (r"garden\s+city\s+bank", (37.33470, -121.88950, "Garden City Bank, First & San Fernando, San Jose")),
+    (r"bank\s+of\s+san\s+jose|pfister['’]?s?\s+general\s+store|commercial\s+and\s+savings\s+bank|mclaughlin\s+and\s+ryland|knox\s+b(?:uilding|lock)|first\s+national\s+bank|financial\s+district|first\s+(?:and|&)\s+santa\s+clara|first\s+street\s+and\s+santa\s+clara|santa\s+clara\s+and\s+first", (37.33619, -121.89066, "First & Santa Clara Streets, San Jose")),
+    (r"57\s+north\s+first|victory\s+theatre", (37.33674, -121.89108, "Victory Theatre, 57 N. First St., San Jose")),
+    (r"madsen\s+furniture", (37.33709, -121.89116, "Madsen Furniture Co., N. First St., San Jose")),
+    (r"beaty['’]?s?\s+hotel|mansion\s+house\s+hotel", (37.33773, -121.89165, "Beaty's Hotel, N. First St., San Jose")),
+    (r"north\s+first\s+street", (37.33720, -121.89140, "North First Street, San Jose")),
+    (r"first\s+street\s+looking\s+south|post\s+street|el\s+dorado\s+street", (37.33500, -121.88980, "S. First & Post Streets, San Jose")),
+    (r"first\s+street.*san\s+fernando|south\s+first\s+street|s\.?\s*first\s+st", (37.33430, -121.88930, "South First Street, San Jose")),
+    (r"ymca\s+building|third\s+and\s+santa\s+clara|3rd\s+(?:and|&)\s+santa\s+clara", (37.33715, -121.88837, "Third & Santa Clara Streets, San Jose")),
+    (r"st\.?\s*patrick['’]?s?\s+church|saint\s+patrick['’]?s?\s+church|ninth\s+and\s+santa\s+clara", (37.34019, -121.88308, "St. Patrick's Church, 9th & Santa Clara, San Jose")),
+    (r"58\s+west\s+santa\s+clara|elks\s+hall", (37.33578, -121.89125, "Elks Hall, 58 W. Santa Clara St., San Jose")),
+    (r"47\s+west\s+santa\s+clara|auzerais\s+b(?:uilding|lock)", (37.33584, -121.89140, "Auzerais Building, 47 W. Santa Clara St., San Jose")),
+    (r"161\s+w\.?\s+santa\s+clara|masson\s+building|lefranc\s+block", (37.33499, -121.89319, "Masson Building, 161 W. Santa Clara St., San Jose")),
+    (r"lightston?\s+alley", (37.33570, -121.89100, "Santa Clara St. & Lightston Alley, San Jose")),
+    (r"auzerais\s+house", (37.33560, -121.89130, "Auzerais House, W. Santa Clara St., San Jose")),
+    (r"lamotte\s+house|santa\s+clara\s+street.*san\s+pedro", (37.33550, -121.89260, "Santa Clara & San Pedro Streets, San Jose")),
+    (r"beach\s+and\s+porter|second\s+and\s+santa\s+clara|north\s+second\s+street", (37.33665, -121.88941, "Second & Santa Clara Streets, San Jose")),
+    (r"85\s+south\s+second|dougherty\s+building", (37.33512, -121.88844, "Dougherty Building, 85 S. Second St., San Jose")),
+    (r"second\s+street\s+and\s+san\s+fernando|south\s+2nd\s+street|second\s+street", (37.33490, -121.88830, "South Second Street, San Jose")),
+    (r"69\s+south\s+san\s+pedro|osen\s+and\s+hunt", (37.33380, -121.89200, "69 S. San Pedro St., San Jose")),
+    (r"45\s+south\s+san\s+pedro|carroll['’]?s?\s+blacksmith|caroll['’]?s?\s+blacksmith", (37.33429, -121.89237, "45 S. San Pedro St., San Jose")),
+    (r"106\s+bassett|transfer\s+and\s+storage", (37.34116, -121.89556, "106 Bassett Street, San Jose")),
+    (r"380\s+west\s+san\s+fernando|pantherapy", (37.33032, -121.89747, "380 W. San Fernando St., San Jose")),
+    (r"carnegie\s+library", (37.33562, -121.88624, "Carnegie Library, 4th & E. San Fernando, San Jose")),
+    (r"san\s+jose\s+high\s+school", (37.33714, -121.88339, "San Jose High School (old), 7th & San Fernando, San Jose")),
+    (r"state\s+normal\s+school|san\s+jose\s+state", (37.33519, -121.88123, "San José State Normal School, San Jose")),
+    (r"horace\s+mann(?:\s+grammar)?\s+school", (37.33945, -121.88511, "Horace Mann School, N. 7th St., San Jose")),
+    (r"grant\s+school", (37.35064, -121.88775, "Grant School, Empire St., San Jose")),
+    (r"longfellow\s+(?:grammar\s+)?school", (37.33617, -121.89925, "Longfellow Grammar School, W. Julian St., San Jose")),
+    (r"san\s+fernando\s+street|east\s+san\s+fernando", (37.33520, -121.88740, "East San Fernando Street, San Jose")),
+    (r"santa\s+clara\s+street", (37.33600, -121.89100, "Santa Clara Street, San Jose")),
+    (r"third\s+and\s+san\s+salvador", (37.32956, -121.88271, "Third & San Salvador Streets, San Jose")),
+    (r"1022\s+south\s+11th|knapp\s+plow", (37.32587, -121.86849, "Knapp Plow Co., 1022 S. 11th St., San Jose")),
+    (r"san\s+jose\s+fire\s+department\s+headquarters", (37.33820, -121.89420, "San Jose Fire Dept. HQ (old N. Market St.), San Jose")),
+    (r"unique\s+theatre", (37.33620, -121.88990, "Unique Theatre, E. Santa Clara St., San Jose")),
+    (r"san\s+jose\s+mercury", (37.33580, -121.88980, "San Jose Mercury Office, Downtown San Jose")),
+    (r"college\s+of\s+notre\s+dame|notre\s+dame\s+college", (37.33365, -121.89602, "College of Notre Dame (347 W. Santa Clara), San Jose")),
+    (r"university\s+of\s+the\s+pacific", (37.33162, -121.90862, "University of the Pacific (historic Alameda campus), San Jose")),
+    (r"o['’]?connor\s+sanitarium", (37.32370, -121.91370, "O'Connor Sanitarium, Race & San Carlos, San Jose")),
+    (r"the\s+alameda", (37.33220, -121.90650, "The Alameda, San Jose")),
+    (r"fredericksburg\s+brewery", (37.33230, -121.91120, "Fredericksburg Brewery, The Alameda, San Jose")),
+    (r"sunol\s+street\s+and\s+san\s+carlos", (37.32201, -121.90585, "Sunol & San Carlos Streets, San Jose")),
+    (r"beech-?nut|senter\s+road", (37.31893, -121.85931, "Beech-Nut, Senter Rd., San Jose")),
+    (r"difiore\s+cannery|stevens\s+creek.*leigh", (37.32348, -121.92460, "DiFiore Cannery, Stevens Creek & Leigh, San Jose")),
+    (r"winchester", (37.31829, -121.95099, "Winchester Mystery House, San Jose")),
+    (r"meridian\s+corners", (37.32334, -121.93113, "Meridian Corners, San Jose")),
+    (r"willow\s+glen", (37.30860, -121.89420, "Willow Glen, San Jose")),
+    (r"hester\s+school", (37.33200, -121.91400, "Hester School, The Alameda, San Jose")),
+    (r"east\s+san\s+jose\s+school", (37.34920, -121.86020, "East San Jose School, San Jose")),
+    (r"viola\s+avenue", (37.32720, -121.88420, "Viola Avenue, San Jose")),
+    (r"lincoln\s+school", (37.32640, -121.90680, "Lincoln School, San Jose")),
+    (r"garden\s+city\s+sanitarium", (37.34950, -121.86200, "Garden City Sanitarium, E. Santa Clara/Alum Rock, San Jose")),
+    (r"alum\s+rock|penitencia\s+creek", (37.39869, -121.80323, "Alum Rock Park, San Jose")),
+    # Greater Santa Clara County & Bay Area
+    (r"lick\s+observatory|mount\s+hamilton\s+stage", (37.34153, -121.64290, "Lick Observatory, Mt. Hamilton")),
+    (r"smith\s+creek\s+hotel", (37.33960, -121.69560, "Smith Creek Hotel, Mt. Hamilton Rd.")),
+    (r"agnews", (37.40980, -121.93145, "Agnews State Asylum, Santa Clara")),
+    (r"james\s+lick['’]?s?\s+flour\s+mill|james\s+lick\s+mansion|lick\s+mill", (37.39550, -121.95470, "James Lick Mill/Mansion, Santa Clara")),
+    (r"franklin\s+street\s+in\s+santa\s+clara|franck\s+building", (37.35220, -121.95060, "Franklin Street, Santa Clara")),
+    (r"pacific\s+manufacturing\s+company|bellomy", (37.34890, -121.94450, "Bellomy & SP Tracks, Santa Clara")),
+    (r"lawrence\s+station", (37.37050, -121.99630, "Lawrence Station, Santa Clara")),
+    (r"municipal\s+gas\s+and\s+water\s+works|santa\s+clara\s+water\s+works", (37.35470, -121.94220, "Benton & SP Railroad, Santa Clara")),
+    (r"el\s+palo\s+alto|tall\s+tree\s+at\s+palo\s+alto", (37.44716, -122.16996, "El Palo Alto, Palo Alto")),
+    (r"frenchman['’]?s?\s+tower", (37.40790, -122.15410, "Frenchman's Tower, Old Page Mill Rd., Palo Alto")),
+    (r"university\s+avenue,\s+palo\s+alto", (37.44450, -122.16100, "University Avenue, Palo Alto")),
+    (r"stanford\s+(?:university|memorial\s+church|quadrangle)", (37.42750, -122.16970, "Stanford University")),
+    (r"mountain\s+view\s+(?:railroad|train)\s+station", (37.39440, -122.07640, "Mountain View Station")),
+    (r"junction\s+house,\s+mountain\s+view|el\s+camino.*el\s+monte", (37.39170, -122.09420, "Junction House, Mountain View")),
+    (r"jackson\s+school,\s+morgan\s+hill", (37.12920, -121.65310, "Morgan Hill")),
+    (r"boysen\s+oak|sorosis\s+orchard", (37.26900, -122.01200, "Saratoga Road, Saratoga")),
+    (r"congress\s+springs|long\s+bridge", (37.25350, -122.05450, "Congress Springs, Saratoga")),
+    (r"pepper\s+lane", (37.25930, -122.03780, "Pepper Lane, Saratoga")),
+    (r"boys['’]?\s+outing\s+farm", (37.26500, -122.03100, "Saratoga")),
+    (r"saint\s+luke['’]?s?\s+episcopal\s+church", (37.22480, -121.98100, "St. Luke's Episcopal Church, Los Gatos")),
+    (r"doyle\s+school", (37.32300, -122.03200, "Cupertino")),
+    (r"butcher['’]?s?\s+corner", (37.37220, -122.03630, "Sunnyvale")),
+    (r"coyote\s+creek", (37.31950, -121.86020, "Coyote Creek, San Jose")),
+    (r"monterey\s+highway", (37.28500, -121.83200, "Monterey Highway, San Jose")),
+    (r"highland\s+school.*san\s+felipe", (37.26000, -121.69000, "San Felipe Valley, Santa Clara County")),
+    (r"alviso", (37.42605, -121.97524, "Alviso, San Jose")),
+    (r"mission\s+san\s+jose", (37.53338, -121.91995, "Mission San José, Fremont")),
+    (r"joaquin\s+miller|browning\s+tower", (37.81390, -122.19240, "Joaquin Miller Estate, Oakland")),
+    (r"admiral\s+dewey\s+monument|union\s+square", (37.78799, -122.40744, "Union Square, San Francisco")),
+    (r"flood\s+mansion", (37.79188, -122.41090, "Flood Mansion, San Francisco")),
+    (r"fair\s+mansion", (37.79240, -122.41000, "Fair Mansion, Nob Hill, San Francisco")),
+    (r"bancroft['’]?s?\s+history\s+company", (37.78720, -122.40389, "721 Market St., San Francisco")),
+    (r"van\s+ness\s+avenue", (37.78700, -122.42160, "Van Ness Avenue, San Francisco")),
+    (r"sutter\s+street", (37.78960, -122.40870, "Sutter Street, San Francisco")),
+    (r"pigeon\s+point", (37.18170, -122.39390, "Pigeon Point, San Mateo County")),
+    (r"iowa\s+hill", (39.10820, -120.85860, "Iowa Hill, Placer County")),
+    (r"gaviota\s+pass", (34.49970, -120.22820, "Gaviota Pass, Santa Barbara County")),
+    (r"oreana,\s+nevada", (40.25830, -118.36600, "Oreana, Nevada")),
+    (r"sierra\s+county\s+courthouse|hillsboro", (32.92120, -107.56560, "Hillsboro, New Mexico")),
+    (r"china\s+grade", (37.18100, -122.17000, "China Grade, Santa Cruz County")),
+    (r"geyser\s+hotel", (38.78630, -122.80160, "The Geysers, Sonoma County")),
+]
+_SJPL_CITY_FALLBACK = {
+    "san jose": (37.33520, -121.89100, "San Jose, CA"),
+    "santa clara county": (37.33500, -121.89150, "Santa Clara County, CA"),
+    "santa clara": (37.35410, -121.95520, "Santa Clara, CA"),
+    "palo alto": (37.44190, -122.14300, "Palo Alto, CA"),
+    "stanford": (37.42750, -122.16970, "Stanford, CA"),
+    "saratoga": (37.26380, -122.02300, "Saratoga, CA"),
+    "los gatos": (37.23580, -121.96240, "Los Gatos, CA"),
+    "gilroy": (37.00580, -121.56830, "Gilroy, CA"),
+    "morgan hill": (37.13050, -121.65440, "Morgan Hill, CA"),
+    "mountain view": (37.38610, -122.08390, "Mountain View, CA"),
+    "sunnyvale": (37.36880, -122.03630, "Sunnyvale, CA"),
+    "campbell": (37.28720, -121.95000, "Campbell, CA"),
+    "cupertino": (37.32300, -122.03220, "Cupertino, CA"),
+    "alviso": (37.42605, -121.97524, "Alviso, San Jose, CA"),
+    "mt. hamilton": (37.34153, -121.64290, "Mt. Hamilton, CA"),
+    "smith creek": (37.33960, -121.69560, "Smith Creek, CA"),
+    "alum rock park": (37.39869, -121.80323, "Alum Rock Park, San Jose, CA"),
+    "san francisco": (37.77490, -122.41940, "San Francisco, CA"),
+    "alameda county": (37.70000, -122.09000, "Alameda County, CA"),
+    "contra costa county": (37.92000, -121.95000, "Contra Costa County, CA"),
+    "santa cruz county": (37.04000, -122.02000, "Santa Cruz County, CA"),
+    "sacramento": (38.58160, -121.49440, "Sacramento, CA"),
+    "merced county": (37.29700, -120.48300, "Merced County, CA"),
+    "fresno county": (36.73780, -119.78710, "Fresno County, CA"),
+    "san diego county": (32.71570, -117.16110, "San Diego, CA"),
+    "santa rosa": (38.44040, -122.71410, "Santa Rosa, CA"),
+    "truckee": (39.32800, -120.18330, "Truckee, CA"),
+    "kern county": (35.37330, -119.01870, "Kern County, CA"),
+    "sonoma county": (38.44040, -122.71410, "Sonoma County, CA"),
+    "santa barbara county": (34.42080, -119.69820, "Santa Barbara County, CA"),
+    "placer county": (39.09000, -120.80000, "Placer County, CA"),
+    "james river": (37.22000, -76.95000, "James River, Virginia"),
+}
+
+
+def _fetch_sjpl_pd_records(col_alias: str, fn_field: str, cache_file: Path | None) -> list:
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        return json.loads(cache_file.read_text(encoding="utf-8"))
+    fields = f"{fn_field}!title!date!descri!coveraa!rights!audien!source!note!creato!contri!publis"
+    recs = []
+    for sort_key in ("title", "file"):
+        start = 1
+        col_total = 0
+        while True:
+            u = (
+                f"{SJPL_CDM_BASE}/digital/bl/dmwebservices/index.php"
+                f"?q=dmQuery/{col_alias}/0/{fields}/{sort_key}/1024/{start}/0/0/0/0/1/0/json"
+            )
+            print(f"  Fetching {col_alias} ({sort_key}) starting at {start}...", flush=True)
+            last_err = None
+            raw = None
+            for attempt in range(4):
+                try:
+                    req = urllib.request.Request(
+                        u,
+                        headers={"User-Agent": APP_USER_AGENT, "Accept": "application/json"},
+                    )
+                    with urllib.request.urlopen(req, timeout=30) as resp:
+                        raw = resp.read()
+                    break
+                except Exception as exc:
+                    last_err = exc
+                    time.sleep(0.8 * (2**attempt))
+            if raw is None:
+                raise RuntimeError(f"Failed to download {u}: {last_err}")
+            d = json.loads(raw.decode("utf-8", errors="replace"))
+            col_total = int((d.get("pager") or {}).get("total") or 0)
+            batch = d.get("records") or []
+            if not batch:
+                break
+            recs.extend(batch)
+            if start + len(batch) > col_total:
+                break
+            start += len(batch)
+        if col_total <= 1024:
+            break
+    pd_recs = []
+    seen_ptr = set()
+    for r in recs:
+        ptr = str(r.get("pointer") or "").strip()
+        if not ptr or ptr in seen_ptr:
+            continue
+        rights_l = str(r.get("rights") or "").lower()
+        if "public domain" not in rights_l and "no restrictions" not in rights_l:
+            continue
+        seen_ptr.add(ptr)
+        pd_recs.append(r)
+    if cache_file:
+        cache_file.parent.mkdir(parents=True, exist_ok=True)
+        cache_file.write_text(json.dumps(pd_recs, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+    return pd_recs
+
+
+def _geocode_sjpl(rec: dict) -> tuple[float, float, str] | None:
+    ti = clean_str(rec.get("title") or "")
+    de = clean_str(rec.get("descri") or "")
+    cv = clean_str(rec.get("coveraa") or "")
+    if _SJPL_SKIP_TITLE_RE.search(ti):
+        return None
+    if str(rec.get("audien") or "").strip().lower() in ("graphic arts", "painting"):
+        return None
+    blob = f"{ti} | {de}"
+    for pat, loc in _SJPL_LANDMARKS:
+        if re.search(pat, blob, re.I):
+            return loc
+    cv_l = cv.lower().strip()
+    if cv_l in ("", "california", "new mexico", "italy"):
+        return None
+    for key, loc in _SJPL_CITY_FALLBACK.items():
+        if key in cv_l:
+            return loc
+    return None
+
+
+def _build_sjpl_collection(
+    out_dir: Path,
+    raw_cache: Path | None,
+    *,
+    slug: str,
+    col_alias: str,
+    fn_field: str,
+    title: str,
+    short_title: str,
+    badge: str,
+    city: str,
+    rights: str,
+    label_num: str,
+) -> dict:
+    print(f"\n[{label_num}] Building {title}...", flush=True)
+    cache_file = (raw_cache / f"{slug}_pd_raw.json") if raw_cache else None
+    pd_recs = _fetch_sjpl_pd_records(col_alias, fn_field, cache_file)
+    buckets = defaultdict(list)
+    seen = set()
+    for r in pd_recs:
+        ptr = str(r.get("pointer") or "").strip()
+        if not ptr or ptr in seen:
+            continue
+        geo = _geocode_sjpl(r)
+        if geo is None:
+            continue
+        seen.add(ptr)
+        lat, lng, place = geo
+        fn_val = clean_str(r.get(fn_field) or "", max_len=48)
+        ti = clean_str(r.get("title") or fn_val or f"SJPL {col_alias} #{ptr}", max_len=165)
+        raw_dt = clean_str(r.get("date") or "", max_len=36)
+        yr = extract_year(raw_dt) or extract_year_from_title(ti)
+        yr_lbl = raw_dt or (str(yr) if yr else "Undated")
+        de = clean_str(r.get("descri") or "", max_len=210)
+        creator = clean_str(r.get("publis") or r.get("creato") or r.get("contri") or "", max_len=70)
+        notes_parts = [place]
+        if de:
+            notes_parts.append(de)
+        if creator:
+            notes_parts.append(creator)
+        if fn_val:
+            notes_parts.append(fn_val)
+        notes_parts.append("SJPL California Room (Public Domain)")
+        notes = clean_str(" · ".join(notes_parts), max_len=380)
+        pid = f"{col_alias}_{ptr}"
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, ti, yr_lbl, yr, notes, 360, 270, ptr, "default", None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": slug,
+        "title": title,
+        "shortTitle": short_title,
+        "badge": badge,
+        "city": city,
+        "sourceUrl": f"{SJPL_CDM_BASE}/digital/collection/{col_alias}",
+        "publisher": "San José Public Library — California Room (CONTENTdm / Calisphere)",
+        "rights": rights,
+        "center": [37.3352, -121.8910],
+        "zoom": 13,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": len(pd_recs),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": f"{SJPL_CDM_BASE}/digital/iiif/{col_alias}/{{v0}}/full/360,/0/default.jpg",
+                "preview": f"{SJPL_CDM_BASE}/digital/iiif/{col_alias}/{{v0}}/full/800,/0/default.jpg",
+                "full": f"{SJPL_CDM_BASE}/digital/iiif/{col_alias}/{{v0}}/full/1400,/0/default.jpg",
+                "page": f"{SJPL_CDM_BASE}/digital/collection/{col_alias}/id/{{v0}}",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+def build_sjplarbuckle(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_sjpl_collection(
+        out_dir,
+        raw_cache,
+        slug="sjplarbuckle",
+        col_alias="arbuckle",
+        fn_field="file",
+        title="San José Public Library — Historic Photograph Collection (Public Domain)",
+        short_title="SJPL Historic Photos (San Jose)",
+        badge="SJPH",
+        city="San Jose, Santa Clara County & Bay Area, CA",
+        rights=(
+            "Public Domain subset ('Material in the public domain. No restrictions on use.') of the San José Public Library "
+            "California Room Historic Photograph Collection (incl. Clyde Arbuckle Photograph Collection, 1849–1970). "
+            "High-resolution IIIF scans served directly from digitalcollections.sjlibrary.org."
+        ),
+        label_num="249/250",
+    )
+
+
+def build_sjplpostcards(out_dir: Path, raw_cache: Path | None) -> dict:
+    return _build_sjpl_collection(
+        out_dir,
+        raw_cache,
+        slug="sjplpostcards",
+        col_alias="sjplpc",
+        fn_field="covera",
+        title="San José Public Library — Historic Postcard Collection (Public Domain)",
+        short_title="SJPL Historic Postcards (San Jose)",
+        badge="SJPC",
+        city="San Jose, Alum Rock Park & Santa Clara Valley, CA",
+        rights=(
+            "Public Domain subset ('Material in the public domain. No restrictions on use.') of the San José Public Library "
+            "California Room Historic Postcard Collection (1880s–1920s, incl. Edward H. Mitchell postcards). "
+            "High-resolution IIIF scans served directly from digitalcollections.sjlibrary.org."
+        ),
+        label_num="250/250",
+    )
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -33073,6 +33447,8 @@ BUILDERS = {
     "craigaura": build_craigaura,
     "frenchantilles": build_frenchantilles,
     "bermudaaerials": build_bermudaaerials,
+    "sjplarbuckle": build_sjplarbuckle,
+    "sjplpostcards": build_sjplpostcards,
 }
 
 

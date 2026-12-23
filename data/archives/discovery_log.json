@@ -2933,6 +2933,26 @@
       "url": "https://www.karugeo.fr/geoserver/ows",
       "status": "rejected",
       "reason": "Karugeo (Guadeloupe) and GeoMartinique WMS GetCapabilities exposed 0 historical orthophoto layers; Puerto Rico Planning Board GIS (gis.jp.pr.gov) closed connections without response; Cayman Islands LandInfo (caymanlandinfo.ky) failed TLS verification (self-signed cert); Wikimedia Commons Caribbean pre-2000 street-level/postcard categories (Cuba, PR, Jamaica, Curaçao, Bahamas, Barbados, Tropenmuseum, RCE) yielded <250 geolocated items total (fails Gate 2); Atlas Internado San Juan (1951–1998) covered only a tiny ~4 km² Caño Martín Peña strip (<150 coordinates); NOAA Puerto Rico Imagery (2002) is post-2000 and overlaps existing puertoricoaerials; TNC SanJuan_1930s/1950s is San Juan River (Utah/CO), not Puerto Rico; Trinidad_1954_Aerial (ColoradoDOT_GIS) is Trinidad, Colorado. Verified non-Caribbean backup noted for future run: City of Kingston ON GIS (api.cityofkingston.ca AirPhoto 1953–1998)."
+    },
+    {
+      "date": "2026-12-22",
+      "name": "San José Public Library — Historic Photograph Collection (Public Domain, 1849–1970)",
+      "slug": "sjplarbuckle",
+      "url": "https://digitalcollections.sjlibrary.org/digital/collection/arbuckle",
+      "status": "added",
+      "geolocatedCount": 438,
+      "uniqueLocationCount": 124,
+      "notes": "Explicit Public Domain subset ('Material in the public domain. No restrictions on use.') of the SJPL California Room Historic Photograph Collection (incl. Clyde Arbuckle Photograph Collection, e.g. arbuckle_353 1895 view north from old San Jose City Hall). Uses deterministic dual-sort (title + file) CONTENTdm dmwebservices API with honest APP_USER_AGENT and IIIF scans. 48/48 Chromium loads verified (24 thumbs + 24 previews, HTTP 200, macOS Chrome UA; note F5 BigIP returns 403 to desktop Linux X11 User-Agent)."
+    },
+    {
+      "date": "2026-12-22",
+      "name": "San José Public Library — Historic Postcard Collection (Public Domain, 1880s–1920s)",
+      "slug": "sjplpostcards",
+      "url": "https://digitalcollections.sjlibrary.org/digital/collection/sjplpc",
+      "status": "added",
+      "geolocatedCount": 92,
+      "uniqueLocationCount": 40,
+      "notes": "Explicit Public Domain subset of the SJPL California Room Historic Postcard Collection (incl. Edward H. Mitchell & Charles Weidner postcards, e.g. sjplpc_194 and sjplpc_172 looking north from old San Jose City Hall across Plaza Park). Served via IIIF from digitalcollections.sjlibrary.org. 48/48 Chromium loads verified (24 thumbs + 24 previews, HTTP 200, macOS Chrome UA; note F5 BigIP returns 403 to desktop Linux X11 User-Agent)."
     }
   ]
 }
