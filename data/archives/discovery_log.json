@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-23T02:15:00Z",
+  "updatedAt": "2026-12-23T04:20:00Z",
   "entries": [
     {
       "date": "2026-12-01",
@@ -2987,6 +2987,23 @@
       "geolocatedCount": 8506,
       "uniqueLocationCount": 578,
       "notes": "Pre-1920 U.S. Public Domain digitized postcards from the Walter Robert & Gail Lynn Kransky Collection (BANC PIC 2017.021) harvested via public OAI-PMH MARCXML (bancpostcards) and geocoded via curated SF/CA/West landmarks + GeoNames US.zip (tight 0.06 deg urban landmark radius). 24/24 (100%) verified in Linux Chrome, 24/24 macOS Chrome, 6/6 Win Chrome, 6/6 iPhone Safari."
+    },
+    {
+      "date": "2026-12-23",
+      "name": "USC Digital Library — Direct Portal (California Historical Society Collection, 25,000+ photos)",
+      "url": "https://digitallibrary.usc.edu/",
+      "status": "rejected",
+      "reason": "Direct Orange Logic search API returns HTTP 401 (auth required), /archive/* and /asset-management/* HTML pages return AWS WAF HTTP 202 empty challenge, OAI endpoints return 404/400, and robots.txt specifies Crawl-delay: 30. Full 25,000+ collection (incl. negative CHS-8375) cannot be harvested directly without bypassing access controls; the Public Domain subset on Wikimedia Commons was added as uscchs instead."
+    },
+    {
+      "date": "2026-12-23",
+      "name": "California Historical Society Collection — USC Libraries (1860–1930, Public Domain via Commons)",
+      "slug": "uscchs",
+      "url": "https://commons.wikimedia.org/wiki/Category:California_Historical_Society_Collection,_1860-1960",
+      "status": "added",
+      "geolocatedCount": 2508,
+      "uniqueLocationCount": 301,
+      "notes": "Public Domain & CC-licensed mirror of USC Digital Library's California Historical Society Collection (predominantly C.C. Pierce / Title Insurance & Trust and George Wharton James negatives, 1850–1925) via Wikimedia Commons API. 3,727 files audited; 2,508 photos cleanly geolocated across 301 unique locations (top-1 share 6.6%) using USC exact coordinates (with swapped-pair/sign auto-fix), curated CA/AZ/NM/HI landmarks & LA streets, Mexico cities & GeoNames US.zip. Note: CHS-8375 (San Jose Post Office & Electric Light Tower) is NOT in this 3,727-file Commons subset. 24/24 (100%) random 500px thumb.wikimedia.org URLs verified HTTP 200 in headless Chromium."
     }
   ]
 }

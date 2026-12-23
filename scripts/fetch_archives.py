@@ -33962,6 +33962,415 @@ def build_bancroftpostcards(out_dir: Path, raw_cache: Path | None) -> dict:
     return write_archive(out_dir, payload)
 
 
+# ---------------------------------------------------------------------------
+# 253. California Historical Society Collection (USC Libraries) — Commons PD
+# ---------------------------------------------------------------------------
+_USCCHS_CAT = "Category:California Historical Society Collection, 1860-1960"
+_USCCHS_NON_PHOTO_RE = re.compile(
+    r"^(?:drawing|map|painting|lithograph|engraving|document|certificate|menu|poster|"
+    r"ticket|letter|pamphlet|sketch|illustration|cartoon|chart|diagram|blueprint|broadside)\b"
+    r"|\b(?:drawing of|drawing by|map of|painting of|lithograph of|engraving of)\b",
+    re.I,
+)
+_USCCHS_OPEN_LIC_RE = re.compile(
+    r"\{\{\s*(?:PD-US|PD-old|PD-1923|PD-US-expired|PD-US-1923|PD-Art|PD-copyright holder|"
+    r"PD-anon-expired|CC0|cc-by(?:-[a-z]+)?-(?:[234]\.0))\b",
+    re.I,
+)
+_USCCHS_LANDMARKS: list[tuple[str, tuple[float, float, str]]] = [
+    (r"\bmission san jose\b", (37.5335, -121.9195, "Mission San Jose de Guadalupe, Fremont, CA")),
+    (r"\bmission san francisco solano\b", (38.2943, -122.4561, "Mission San Francisco Solano, Sonoma, CA")),
+    (r"\bmission san luis rey\b", (33.2323, -117.3193, "Mission San Luis Rey de Francia, Oceanside, CA")),
+    (r"\bmission san antonio de padua\b", (36.0149, -121.2504, "Mission San Antonio de Padua, CA")),
+    (r"\bmission san miguel\b", (35.7445, -120.6979, "Mission San Miguel Arcangel, CA")),
+    (r"\bmission san juan bautista\b", (36.8460, -121.5356, "Mission San Juan Bautista, CA")),
+    (r"\bmission santa margarita\b", (35.3941, -120.6085, "Mission Santa Margarita, CA")),
+    (r"\bmission san juan capistrano\b", (33.5020, -117.6626, "Mission San Juan Capistrano, CA")),
+    (r"\bmission san gabriel\b", (34.0972, -118.1062, "Mission San Gabriel Arcangel, CA")),
+    (r"\bmission santa barbara\b", (34.4383, -119.7138, "Mission Santa Barbara, CA")),
+    (r"\bmission san carlos\b|\bmission carmel\b", (36.5427, -121.9196, "Mission San Carlos Borromeo, Carmel, CA")),
+    (r"\bmission santa ines\b|\bmission santa ynez\b", (34.5944, -120.1364, "Mission Santa Ines, Solvang, CA")),
+    (r"\bmission la purisima\b", (34.6708, -120.4209, "Mission La Purisima Concepcion, Lompoc, CA")),
+    (r"\bmission san diego\b", (32.7845, -117.1065, "Mission San Diego de Alcala, CA")),
+    (r"\bmission san fernando\b", (34.2731, -118.4614, "Mission San Fernando Rey, CA")),
+    (r"\bmission san buenaventura\b", (34.2810, -119.2981, "Mission San Buenaventura, Ventura, CA")),
+    (r"\bmission san rafael\b", (37.9744, -122.5280, "Mission San Rafael Arcangel, CA")),
+    (r"\bmission san xavier\b", (32.1069, -111.0080, "Mission San Xavier del Bac, AZ")),
+    (r"\bmission tumacacori\b|\btumacacori\b", (31.5681, -111.0510, "Mission Tumacacori, AZ")),
+    (r"\bmission.*pala\b|\bpala mission\b", (33.3653, -117.0745, "Mission San Antonio de Pala, CA")),
+    (r"\bmission san luis obispo\b", (35.2804, -120.6642, "Mission San Luis Obispo de Tolosa, CA")),
+    (r"\bmission dolores\b|\bmission san francisco de asis\b", (37.7644, -122.4267, "Mission Dolores, San Francisco, CA")),
+    (r"\bmission santa clara\b", (37.3493, -121.9416, "Mission Santa Clara de Asis, CA")),
+    (r"\bcamulos\b", (34.4050, -118.7556, "Rancho Camulos, Ventura Co., CA")),
+    (r"\bwarner'?s?\s+hot\s+springs\b|\bwarner\s+springs\b", (33.2831, -116.6334, "Warner Springs, San Diego Co., CA")),
+    (r"\bpacific electric building\b|\bsixth street and main\b|\bmain street and sixth\b", (34.0445, -118.2513, "Pacific Electric Building (6th & Main), Los Angeles, CA")),
+    (r"\bold federal building\b|\btemple street and main\b", (34.0558, -118.2422, "Old Federal Building & Post Office, Los Angeles, CA")),
+    (r"\bnadeau hotel\b", (34.0536, -118.2450, "Nadeau Hotel (1st & Spring), Los Angeles, CA")),
+    (r"\bbradbury building\b", (34.0505, -118.2479, "Bradbury Building, Los Angeles, CA")),
+    (r"\bplaza church\b|\bnuestra senora.*reina de los angeles\b", (34.0569, -118.2389, "Plaza Church, Los Angeles, CA")),
+    (r"\blos angeles plaza\b|\bpico house\b|\bold plaza\b", (34.0564, -118.2377, "Los Angeles Plaza, Los Angeles, CA")),
+    (r"\bpershing square\b|\bcentral park\b", (34.0483, -118.2531, "Pershing Square, Los Angeles, CA")),
+    (r"\bwestlake park\b|\bmacarthur park\b", (34.0586, -118.2776, "Westlake Park, Los Angeles, CA")),
+    (r"\blafayette park\b|\bsunset park\b", (34.0630, -118.2839, "Lafayette Park, Los Angeles, CA")),
+    (r"\belysian park\b", (34.0837, -118.2373, "Elysian Park, Los Angeles, CA")),
+    (r"\beastlake park\b|\blincoln park\b", (34.0658, -118.2016, "Eastlake / Lincoln Park, Los Angeles, CA")),
+    (r"\balligator farm\b", (34.0672, -118.2043, "California Alligator Farm, Los Angeles, CA")),
+    (r"\bhollenbeck park\b", (34.0398, -118.2185, "Hollenbeck Park, Los Angeles, CA")),
+    (r"\bexposition park\b|\bagricultural park\b", (34.0167, -118.2865, "Exposition Park, Los Angeles, CA")),
+    (r"\bgriffith park\b", (34.1365, -118.2942, "Griffith Park, Los Angeles, CA")),
+    (r"\bstate normal school\b", (34.0507, -118.2564, "State Normal School (5th & Grand), Los Angeles, CA")),
+    (r"\bangel'?s?\s+flight\b", (34.0513, -118.2496, "Angels Flight, Los Angeles, CA")),
+    (r"\bbunker hill\b", (34.0545, -118.2528, "Bunker Hill, Los Angeles, CA")),
+    (r"\bchurch of the angels\b|\bgarvanza\b", (34.1243, -118.1886, "Church of the Angels (Garvanza), Los Angeles, CA")),
+    (r"\bsouthwest museum\b", (34.1003, -118.2081, "Southwest Museum, Los Angeles, CA")),
+    (r"\bcahuenga pass\b", (34.1225, -118.3489, "Cahuenga Pass, Los Angeles, CA")),
+    (r"\bhollywood boulevard\b|\bhollywood blvd\b", (34.1016, -118.3387, "Hollywood Boulevard, Los Angeles, CA")),
+    (r"\bfigueroa street and orange\b", (34.0503, -118.2602, "Figueroa & Orange (Wilshire), Los Angeles, CA")),
+    (r"\badams boulevard\b|\badams street\b|\bwest adams\b", (34.0325, -118.3080, "West Adams, Los Angeles, CA")),
+    (r"\bsixth street\b|\b6th street\b", (34.0454, -118.2528, "Sixth Street, Downtown Los Angeles, CA")),
+    (r"\bspring street\b", (34.0488, -118.2485, "Spring Street, Downtown Los Angeles, CA")),
+    (r"\bfourth street\b|\b4th street\b", (34.0493, -118.2494, "Fourth Street, Downtown Los Angeles, CA")),
+    (r"\bthird street\b|\b3rd street\b", (34.0506, -118.2484, "Third Street, Downtown Los Angeles, CA")),
+    (r"\bsecond street\b|\b2nd street\b", (34.0518, -118.2474, "Second Street, Downtown Los Angeles, CA")),
+    (r"\bfirst street\b|\b1st street\b", (34.0531, -118.2464, "First Street, Downtown Los Angeles, CA")),
+    (r"\bbroadway\b", (34.0472, -118.2512, "Broadway, Downtown Los Angeles, CA")),
+    (r"\bmain street\b", (34.0468, -118.2490, "Main Street, Downtown Los Angeles, CA")),
+    (r"\bhill street\b", (34.0492, -118.2518, "Hill Street, Downtown Los Angeles, CA")),
+    (r"\bgrand avenue\b", (34.0502, -118.2554, "Grand Avenue, Downtown Los Angeles, CA")),
+    (r"\bflower street\b", (34.0484, -118.2572, "Flower Street, Downtown Los Angeles, CA")),
+    (r"\bfigueroa street\b", (34.0490, -118.2588, "Figueroa Street, Los Angeles, CA")),
+    (r"\bolive street\b", (34.0486, -118.2540, "Olive Street, Downtown Los Angeles, CA")),
+    (r"\bsan pedro\b", (33.7361, -118.2922, "San Pedro, Los Angeles, CA")),
+    (r"\bvenice\b", (33.9850, -118.4695, "Venice, Los Angeles, CA")),
+    (r"\bhighland park\b", (34.1117, -118.1912, "Highland Park, Los Angeles, CA")),
+    (r"\beagle rock\b", (34.1389, -118.2139, "Eagle Rock, Los Angeles, CA")),
+    (r"\bmount wilson\b", (34.2244, -118.0611, "Mount Wilson, San Gabriel Mountains, CA")),
+    (r"\bmount lowe\b", (34.2314, -118.1056, "Mount Lowe, San Gabriel Mountains, CA")),
+    (r"\bmount hamilton\b|\blick observatory\b", (37.3414, -121.6429, "Lick Observatory / Mount Hamilton, CA")),
+    (r"\bsanta catalina\b|\bcatalina island\b|\bavalon\b", (33.3428, -118.3282, "Santa Catalina Island (Avalon), CA")),
+    (r"\byosemite\b", (37.7456, -119.5936, "Yosemite Valley, CA")),
+    (r"\bsalton sea\b", (33.3286, -115.8434, "Salton Sea, CA")),
+    (r"\bhavasu canyon\b|\bhavasupai\b|\bsupai\b", (36.2369, -112.6891, "Havasu Canyon, AZ")),
+    (r"\bgrand canyon\b", (36.0544, -112.1401, "Grand Canyon, AZ")),
+    (r"\bcanyon de chelly\b|\bcanyon del muerto\b", (36.1336, -110.3358, "Canyon de Chelly, AZ")),
+    (r"\bpetrified forest\b", (34.9100, -109.7830, "Petrified Forest, AZ")),
+    (r"\bpainted desert\b", (35.0650, -109.7800, "Painted Desert, AZ")),
+    (r"\bmesa encantada\b", (34.9222, -107.5614, "Mesa Encantada, NM")),
+    (r"\bkilauea\b", (19.4069, -155.2834, "Kilauea Volcano, Hawaii")),
+]
+_USCCHS_CITY_ALIASES: dict[tuple[str, str], tuple[float, float, str]] = {
+    ("san jose", "CA"): (37.5335, -121.9195, "Mission San Jose de Guadalupe, Fremont, CA"),
+    ("solano", "CA"): (38.2943, -122.4561, "Mission San Francisco Solano, Sonoma, CA"),
+    ("downtown los angeles", "CA"): (34.0488, -118.2500, "Downtown Los Angeles, CA"),
+    ("bunker hill", "CA"): (34.0545, -118.2528, "Bunker Hill, Los Angeles, CA"),
+    ("west adams", "CA"): (34.0325, -118.3080, "West Adams, Los Angeles, CA"),
+    ("highland park", "CA"): (34.1117, -118.1912, "Highland Park, Los Angeles, CA"),
+    ("eagle rock", "CA"): (34.1389, -118.2139, "Eagle Rock, Los Angeles, CA"),
+    ("hollywood", "CA"): (34.1016, -118.3267, "Hollywood, Los Angeles, CA"),
+    ("san pedro", "CA"): (33.7361, -118.2922, "San Pedro, Los Angeles, CA"),
+    ("venice", "CA"): (33.9850, -118.4695, "Venice, Los Angeles, CA"),
+    ("santa catalina island", "CA"): (33.3428, -118.3282, "Santa Catalina Island, CA"),
+    ("tule river reservation", "CA"): (36.0405, -118.8051, "Tule River Indian Reservation, CA"),
+    ("agua caliente", "CA"): (33.2831, -116.6334, "Warner Springs / Agua Caliente, CA"),
+    ("hackbury", "AZ"): (35.3711, -113.7266, "Hackberry, AZ"),
+    ("shonguapavi", "AZ"): (35.8158, -110.5335, "Shungopovi (Hopi Reservation), AZ"),
+    ("shonguapavi", ""): (35.8158, -110.5335, "Shungopovi (Hopi Reservation), AZ"),
+    ("walapi", ""): (35.8269, -110.3971, "Walpi (Hopi Reservation), AZ"),
+    ("walpi", "AZ"): (35.8269, -110.3971, "Walpi (Hopi Reservation), AZ"),
+    ("shipaalvi", ""): (35.8211, -110.5060, "Shipaulovi (Hopi Reservation), AZ"),
+    ("mishongnovi", "AZ"): (35.8131, -110.4836, "Mishongnovi (Hopi Reservation), AZ"),
+    ("oraibi", "AZ"): (35.8758, -110.6396, "Oraibi (Hopi Reservation), AZ"),
+    ("gila crossing", "AZ"): (33.2684, -112.1649, "Gila Crossing, AZ"),
+    ("acoma pueblo", "NM"): (34.8964, -107.5825, "Acoma Pueblo, NM"),
+    ("acoma", ""): (34.8964, -107.5825, "Acoma Pueblo, NM"),
+    ("cibolleta", "NM"): (35.2039, -107.3767, "Seboyeta (Cebolleta), NM"),
+    ("san jose", "NM"): (35.3981, -105.4742, "San Jose, NM"),
+    ("mexico city", "MX"): (19.4326, -99.1332, "Mexico City, Mexico"),
+    ("queretaro", "MX"): (20.5888, -100.3899, "Querétaro, Mexico"),
+    ("santa rosa", "MX"): (20.7422, -100.4481, "Santa Rosa Jáuregui, Querétaro, Mexico"),
+    ("juarez", "MX"): (31.6904, -106.4245, "Ciudad Juárez, Mexico"),
+    ("guaymas", "MX"): (27.9179, -110.8975, "Guaymas, Sonora, Mexico"),
+    ("aranguez", "MX"): (27.9179, -110.8975, "Aranjuez / Guaymas, Sonora, Mexico"),
+    ("zacateca", "MX"): (22.7709, -102.5832, "Zacatecas, Mexico"),
+    ("zacatecas", "MX"): (22.7709, -102.5832, "Zacatecas, Mexico"),
+    ("hermosillo", "MX"): (29.0729, -110.9559, "Hermosillo, Sonora, Mexico"),
+    ("tepec", "MX"): (21.5042, -104.8946, "Tepic, Nayarit, Mexico"),
+    ("nogales", "MX"): (31.3086, -110.9422, "Nogales, Sonora, Mexico"),
+    ("guanajuato", "MX"): (21.0190, -101.2574, "Guanajuato, Mexico"),
+    ("oaxaca", "MX"): (17.0732, -96.7266, "Oaxaca, Mexico"),
+    ("metla", "MX"): (16.9234, -96.3600, "Mitla, Oaxaca, Mexico"),
+    ("torin", "MX"): (27.5839, -110.2286, "Tórim, Sonora, Mexico"),
+    ("encarnacion", "MX"): (21.5250, -102.2389, "Encarnación de Díaz, Jalisco, Mexico"),
+}
+
+
+def _fetch_uscchs_commons(cache_file: Path | None) -> list[dict]:
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        return [json.loads(line) for line in cache_file.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+    def api(params: dict) -> dict:
+        params = {**params, "format": "json"}
+        url = f"{COMMONS_API_URL}?{urllib.parse.urlencode(params)}"
+        last_err = None
+        for attempt in range(5):
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": APP_USER_AGENT, "Accept": "application/json"})
+                with urllib.request.urlopen(req, timeout=30) as resp:
+                    return json.loads(resp.read().decode("utf-8", errors="replace"))
+            except Exception as exc:
+                last_err = exc
+                time.sleep(2.0 * (attempt + 1))
+        raise RuntimeError(f"Commons API failed for uscchs: {last_err}")
+
+    titles: list[str] = []
+    cmcontinue = None
+    while True:
+        params = {
+            "action": "query",
+            "list": "categorymembers",
+            "cmtitle": _USCCHS_CAT,
+            "cmtype": "file",
+            "cmlimit": "500",
+        }
+        if cmcontinue:
+            params["cmcontinue"] = cmcontinue
+        d = api(params)
+        titles.extend(m["title"] for m in d["query"]["categorymembers"])
+        cmcontinue = d.get("continue", {}).get("cmcontinue")
+        if not cmcontinue:
+            break
+        time.sleep(0.12)
+
+    rows: list[dict] = []
+    for i in range(0, len(titles), 50):
+        d = api({
+            "action": "query",
+            "titles": "|".join(titles[i:i + 50]),
+            "prop": "revisions|imageinfo",
+            "rvprop": "content",
+            "rvslots": "main",
+            "iiprop": "url|size|mime",
+        })
+        for pid, p in d["query"]["pages"].items():
+            if int(pid) < 0:
+                continue
+            ii = (p.get("imageinfo") or [{}])[0]
+            txt = (p.get("revisions") or [{}])[0].get("slots", {}).get("main", {}).get("*", "")
+            rows.append({
+                "pageid": p["pageid"],
+                "title": p["title"],
+                "url": ii.get("url", ""),
+                "w": ii.get("width", 0),
+                "h": ii.get("height", 0),
+                "mime": ii.get("mime", ""),
+                "txt": txt,
+            })
+        time.sleep(0.12)
+
+    if cache_file:
+        cache_file.parent.mkdir(parents=True, exist_ok=True)
+        cache_file.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n", encoding="utf-8")
+    return rows
+
+
+def _uscchs_field(txt: str, label: str) -> str:
+    m = re.search(rf"'''{re.escape(label)}''':\s*([^\n]+)", txt)
+    return m.group(1).strip() if m else ""
+
+
+def _geocode_uscchs(title: str, txt: str, ppl_by_sn: dict, feat_by_sn: dict) -> tuple[float, float, str] | None:
+    country = _uscchs_field(txt, "Geographic subject (country)").split(";")[0].strip()
+    state_raw = _uscchs_field(txt, "Geographic subject (state)").split(";")[0].strip()
+    city_raw = _uscchs_field(txt, "Geographic subject (city or populated place)").split(";")[0].strip()
+    geo_subj = " ".join(re.findall(r"'''Geographic subject''':\s*([^\n]+)", txt))
+    st = _BANC_STATES.get(state_raw.lower().rstrip("."), "") if state_raw else ""
+    if "mexico" in country.lower() and not st:
+        st = "MX"
+    place_hint = f"{city_raw}, {state_raw or country}".strip(", ")
+
+    # 1. Exact USC Geographic coordinates (stored lon,lat; auto-fix swapped or missing minus sign)
+    raw_coord = _uscchs_field(txt, "Geographic coordinates")
+    if raw_coord:
+        nums = re.findall(r"(-?\d+\.\d+)\s*,\s*(-?\d+\.\d+)", raw_coord)
+        if nums:
+            xs = [float(a) for a, _ in nums]
+            ys = [float(b) for _, b in nums]
+            x, y = sum(xs) / len(xs), sum(ys) / len(ys)
+            lat = lng = None
+            if 14.0 <= y <= 72.0 and -170.0 <= x <= -60.0:
+                lat, lng = y, x
+            elif 14.0 <= x <= 72.0 and -170.0 <= y <= -60.0:
+                lat, lng = x, y
+            elif 14.0 <= y <= 72.0 and 60.0 <= x <= 170.0 and ("usa" in country.lower() or st in _BANC_WEST):
+                lat, lng = y, -x
+            if lat is not None and lng is not None:
+                return (round(lat, 5), round(lng, 5), place_hint or "USC Geo-tagged Location")
+
+    blob = f"{title} {geo_subj}"
+    city_norm = _banc_norm(city_raw)
+
+    # Resolve base city coordinate first (for landmark distance gating)
+    base_pt: tuple[float, float] | None = None
+    base_name: str | None = None
+    if city_norm:
+        alias = _USCCHS_CITY_ALIASES.get((city_norm, st)) or (_USCCHS_CITY_ALIASES.get((city_norm, "")) if not st else None)
+        if alias:
+            base_pt = (alias[0], alias[1])
+            base_name = alias[2]
+        elif st and st != "MX" and (st, city_norm) in ppl_by_sn:
+            _, la, lo, nm = ppl_by_sn[(st, city_norm)]
+            base_pt = (la, lo)
+            base_name = f"{nm}, {st}"
+        elif not st and city_norm not in ("san jose", "santa cruz", "santa rosa", "san miguel", "agua caliente"):
+            for cand_st in ("CA", "AZ", "NM", "NV", "OR", "WA", "UT", "CO"):
+                if (cand_st, city_norm) in ppl_by_sn:
+                    _, la, lo, nm = ppl_by_sn[(cand_st, city_norm)]
+                    base_pt = (la, lo)
+                    base_name = f"{nm}, {cand_st}"
+                    st = cand_st
+                    break
+
+    # 2. Curated Western missions, natural parks, and historic LA landmarks
+    # (Skip LA street-name rules for non-LA cities by enforcing tight radius when base_pt is set.)
+    is_la_city = city_norm in ("los angeles", "downtown los angeles", "bunker hill", "west adams", "highland park", "hollywood", "eagle rock", "san pedro", "venice")
+    for pat, (llat, llng, ldisp) in _USCCHS_LANDMARKS:
+        if re.search(pat, blob, re.I):
+            if "Los Angeles, CA" in ldisp and not (is_la_city or (not city_norm and "los angeles" in blob.lower())):
+                continue
+            if base_pt is None:
+                return (llat, llng, ldisp)
+            if _banc_dist_deg((llat, llng), base_pt) < 0.35:
+                return (llat, llng, ldisp)
+
+    if base_pt is None:
+        return None
+
+    # 3. Tight GeoNames feature refinement within 0.06 deg of matched US city
+    if st in _BANC_WEST and not is_la_city:
+        for seg in re.split(r"[,;()]", title):
+            sn = _banc_norm(seg)
+            if len(sn) < 6 or len(sn.split()) > 4:
+                continue
+            cands = feat_by_sn.get((st, sn), [])
+            if cands:
+                near = [(_banc_dist_deg((la, lo), base_pt), la, lo, nm) for la, lo, nm in cands]
+                near.sort()
+                if near[0][0] < 0.06:
+                    _, la, lo, nm = near[0]
+                    return (round(la, 5), round(lo, 5), f"{nm}, {base_name}")
+    return (round(base_pt[0], 5), round(base_pt[1], 5), base_name or place_hint)
+
+
+def build_uscchs(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[253/253] Building California Historical Society Collection (USC Digital Library via Commons)...", flush=True)
+    cache_file = (raw_cache / "uscchs_commons.jsonl") if raw_cache else None
+    recs = _fetch_uscchs_commons(cache_file)
+    ppl_by_sn, feat_by_sn = _load_geonames_us_index(raw_cache)
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in recs:
+        pid = str(r.get("pageid") or "").strip()
+        if not pid or pid in seen:
+            continue
+        if r.get("mime") not in _WM_BROWSER_MIMES:
+            continue
+        w, h = int(r.get("w") or 0), int(r.get("h") or 0)
+        if w < 500 or h < 200:
+            continue
+        raw_url = str(r.get("url") or "").split("?", 1)[0]
+        if not raw_url.startswith(WM_ORIG_PREFIX):
+            continue
+        raw_title = str(r.get("title") or "")
+        if raw_title.startswith("File:"):
+            raw_title = raw_title[5:]
+        raw_title = _WM_EXT_RE.sub("", raw_title).replace("_", " ").strip()
+        txt = r.get("txt") or ""
+        if not _USCCHS_OPEN_LIC_RE.search(txt):
+            continue
+        if _USCCHS_NON_PHOTO_RE.search(raw_title):
+            continue
+
+        rel = raw_url[len(WM_ORIG_PREFIX):]
+        parts = rel.split("/", 2)
+        if len(parts) != 3 or "|" in parts[2]:
+            continue
+        if len(parts[2]) > 155 and rel.lower().endswith((".jpg", ".jpeg")):
+            img_key, rule_key = rel, "long"
+        else:
+            img_key, rule_key = f"{parts[0]}/{parts[1]}|{parts[2]}", "default"
+
+        geo = _geocode_uscchs(raw_title, txt, ppl_by_sn, feat_by_sn)
+        if geo is None:
+            continue
+        lat, lng, place = geo
+        if not (14.0 <= lat <= 72.0 and -170.0 <= lng <= -60.0):
+            continue
+
+        m_chs = re.search(r"\b(CHS-[A-Za-z0-9-]+)\b", raw_title)
+        chs_id = m_chs.group(1) if m_chs else _uscchs_field(txt, "Call number")
+        ti = re.sub(r"\s*\(CHS-[A-Za-z0-9-]+\)\s*$", "", raw_title).strip(" ,;:-")
+        ti = re.sub(r"\s*\[[^\]]*\]\s*", " ", ti).strip()
+        ti = clean_str(ti, max_len=155) or f"California Historical Society #{chs_id or pid}"
+
+        raw_dt = _uscchs_field(txt, "Coverage date") or _uscchs_field(txt, "Date created")
+        yr = extract_year(raw_dt) or extract_year_from_title(raw_title)
+        if yr and yr > 1965:
+            continue
+        yr_lbl = clean_str(raw_dt, max_len=36) if raw_dt and "s.d." not in raw_dt.lower() else (str(yr) if yr else "ca. 1880–1930")
+
+        photog_raw = _uscchs_field(txt, "Photographer")
+        photog_raw = re.split(r":?\s*'''", photog_raw, maxsplit=1)[0]
+        photog_raw = re.sub(r"\{\{\s*Creator:([^}|]+)(?:\|[^}]*)?\}\}", r"\1", photog_raw, flags=re.I)
+        photog_raw = re.sub(r"\{\{[^}]*\}\}", "", photog_raw)
+        photog_raw = re.sub(r"\[\[(?:[^|\]]*\|)?([^\]]+)\]\]", r"\1", photog_raw)
+        photog = clean_str(photog_raw.strip(" :;,"), max_len=70)
+        legacy = _uscchs_field(txt, "Legacy record ID")
+        m_doi = re.search(r"\b(chs-m\d+)\b", legacy)
+        notes_parts = [place]
+        if photog:
+            notes_parts.append(photog)
+        if chs_id:
+            notes_parts.append(chs_id)
+        if m_doi:
+            notes_parts.append(f"DOI: 10.25549/{m_doi.group(1)}")
+        notes_parts.append("California Historical Society Collection, USC Libraries (Public Domain)")
+        notes = clean_str(" · ".join(notes_parts), max_len=340)
+
+        seen.add(pid)
+        buckets[(round(lat, 5), round(lng, 5))].append(
+            [pid, ti, yr_lbl, yr, notes, w, h, img_key, rule_key, None]
+        )
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "uscchs",
+        "title": "California Historical Society Collection — USC Libraries (1860–1930, Public Domain)",
+        "shortTitle": "California Historical Society (USC)",
+        "badge": "CHS",
+        "city": "Los Angeles, California, Southwest & Mexico",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/Category:California_Historical_Society_Collection,_1860-1960",
+        "publisher": "California Historical Society / USC Libraries Special Collections (via Wikimedia Commons)",
+        "rights": (
+            "Public Domain and open-licensed historical photographs (1860–1930, predominantly Title Insurance & Trust / "
+            "C.C. Pierce Photography Collection and George Wharton James negatives) from the California Historical Society "
+            "Collection at the University of Southern California Digital Library, mirrored on Wikimedia Commons. "
+            "Please credit both University of Southern California Libraries and California Historical Society."
+        ),
+        "center": [34.0522, -118.2437],
+        "zoom": 6,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": len(recs),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": WM_URL_RULES,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -34215,6 +34624,7 @@ BUILDERS = {
     "sjplpostcards": build_sjplpostcards,
     "bancrofteqf1906": build_bancrofteqf1906,
     "bancroftpostcards": build_bancroftpostcards,
+    "uscchs": build_uscchs,
 }
 
 
