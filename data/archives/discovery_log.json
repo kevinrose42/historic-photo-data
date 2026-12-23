@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-22T21:25:00Z",
+  "updatedAt": "2026-12-23T02:15:00Z",
   "entries": [
     {
       "date": "2026-12-01",
@@ -2953,6 +2953,40 @@
       "geolocatedCount": 92,
       "uniqueLocationCount": 40,
       "notes": "Explicit Public Domain subset of the SJPL California Room Historic Postcard Collection (incl. Edward H. Mitchell & Charles Weidner postcards, e.g. sjplpc_194 and sjplpc_172 looking north from old San Jose City Hall across Plaza Park). Served via IIIF from digitalcollections.sjlibrary.org. 48/48 Chromium loads verified (24 thumbs + 24 previews, HTTP 200, macOS Chrome UA; note F5 BigIP returns 403 to desktop Linux X11 User-Agent)."
+    },
+    {
+      "date": "2026-12-23",
+      "name": "History San José — PastPerfect Research Library Online Catalog",
+      "url": "https://historysanjose.catalogaccess.com/",
+      "status": "rejected",
+      "reason": "HTTP 403 Forbidden from automated requests, and institutional policy (historysanjose.org/policies-publication/) states low-res previews are watermarked and permission-to-publish fees apply to all formats (fails Gate 3)."
+    },
+    {
+      "date": "2026-12-23",
+      "name": "California State Library — Primo Picture Collection & Archive.org Shades of California",
+      "url": "https://csl.primo.exlibrisgroup.com/",
+      "status": "rejected",
+      "reason": "Primo API exposes 34,003 metadata-only image records with zero direct image URLs (links={}, electronicServices=null); digitized copies sit behind Calisphere AWS WAF 202 challenge; Wikimedia Commons Category:California State Library has only 38 files (<500 Gate 2); Archive.org collection:californiastatelibrary (997 Shades of California photos) carries 'Copyright status unknown' or third-party copyrights (fails Gate 3)."
+    },
+    {
+      "date": "2026-12-23",
+      "name": "UC Berkeley Bancroft Library — 1906 Earthquake & Fire Photographs",
+      "slug": "bancrofteqf1906",
+      "url": "https://digicoll.lib.berkeley.edu/collection/EQF",
+      "status": "added",
+      "geolocatedCount": 2822,
+      "uniqueLocationCount": 243,
+      "notes": "Pre-1929 Public Domain photographs & stereographs harvested via public OAI-PMH MARCXML (eqf:earthquakeandfire), filtered strictly to photographic genres, and geocoded via SF street intersections, curated landmarks, MARC 651 geographic headings & GeoNames US.zip. 24/24 (100%) images verified HTTP 200 with naturalWidth > 0 in Linux Chrome (note: AWS WAF blocks HeadlessChrome UA but serves real Chrome/Safari UAs cleanly)."
+    },
+    {
+      "date": "2026-12-23",
+      "name": "UC Berkeley Bancroft Library — Edward H. Mitchell Postcards (1898–1919)",
+      "slug": "bancroftpostcards",
+      "url": "https://digicoll.lib.berkeley.edu/collection/BancPostcards",
+      "status": "added",
+      "geolocatedCount": 8506,
+      "uniqueLocationCount": 578,
+      "notes": "Pre-1920 U.S. Public Domain digitized postcards from the Walter Robert & Gail Lynn Kransky Collection (BANC PIC 2017.021) harvested via public OAI-PMH MARCXML (bancpostcards) and geocoded via curated SF/CA/West landmarks + GeoNames US.zip (tight 0.06 deg urban landmark radius). 24/24 (100%) verified in Linux Chrome, 24/24 macOS Chrome, 6/6 Win Chrome, 6/6 iPhone Safari."
     }
   ]
 }

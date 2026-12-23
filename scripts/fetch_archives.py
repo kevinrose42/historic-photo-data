@@ -33198,6 +33198,770 @@ def build_sjplpostcards(out_dir: Path, raw_cache: Path | None) -> dict:
     )
 
 
+# ---------------------------------------------------------------------------
+# UC Berkeley Bancroft Library — OAI-PMH (MARCXML) + GeoNames US.zip
+# ---------------------------------------------------------------------------
+BANCROFT_OAI_BASE = "https://digicoll.lib.berkeley.edu/oai2d"
+BANCROFT_NS = {"o": "http://www.openarchives.org/OAI/2.0/", "m": "http://www.loc.gov/MARC21/slim"}
+
+_BANC_STATES = {
+    "california": "CA", "calif": "CA", "cal": "CA", "ca": "CA",
+    "oregon": "OR", "ore": "OR", "oreg": "OR", "or": "OR",
+    "washington": "WA", "wash": "WA", "wa": "WA", "wn": "WA",
+    "nevada": "NV", "nev": "NV", "nv": "NV",
+    "arizona": "AZ", "ariz": "AZ", "az": "AZ",
+    "utah": "UT", "ut": "UT",
+    "idaho": "ID", "ida": "ID", "id": "ID",
+    "montana": "MT", "mont": "MT", "mt": "MT",
+    "wyoming": "WY", "wyo": "WY", "wy": "WY",
+    "colorado": "CO", "colo": "CO", "co": "CO",
+    "new mexico": "NM", "n.m": "NM", "nm": "NM",
+    "texas": "TX", "tex": "TX", "tx": "TX",
+    "alaska": "AK", "hawaii": "HI", "t.h": "HI",
+    "illinois": "IL", "ill": "IL", "missouri": "MO", "mo": "MO",
+    "new york": "NY", "n.y": "NY", "massachusetts": "MA", "mass": "MA",
+    "pennsylvania": "PA", "pa": "PA", "florida": "FL", "fla": "FL",
+    "nebraska": "NE", "neb": "NE", "kansas": "KS", "kan": "KS",
+    "south dakota": "SD", "north dakota": "ND", "minnesota": "MN",
+    "wisconsin": "WI", "michigan": "MI", "ohio": "OH", "indiana": "IN",
+    "iowa": "IA", "louisiana": "LA", "georgia": "GA", "virginia": "VA",
+    "district of columbia": "DC", "d.c": "DC",
+}
+_BANC_WEST = {"CA", "OR", "WA", "NV", "AZ", "UT", "ID", "MT", "WY", "CO", "NM"}
+_BANC_STATE_RE = re.compile(
+    r",?\s*\b(California|Calif\.?|Cal\.?|Oregon|Ore\.?|Oreg\.?|Washington|Wash\.?|Wn\.?|"
+    r"Nevada|Nev\.?|Arizona|Ariz\.?|Utah|Idaho|Ida\.?|Montana|Mont\.?|Wyoming|Wyo\.?|"
+    r"Colorado|Colo\.?|New Mexico|N\.M\.?|Texas|Tex\.?|Illinois|Ill\.?|Missouri|"
+    r"New York|N\.Y\.?|Massachusetts|Mass\.?|Pennsylvania|Florida|Fla\.?|"
+    r"Nebraska|Neb\.?|Kansas|Kan\.?|South Dakota|North Dakota|Minnesota|Wisconsin|"
+    r"Michigan|Ohio|Indiana|Iowa|Louisiana|Georgia|Virginia|D\.C\.|Hawaii|T\.H\.|Alaska)"
+    r"\.?\s*(?:\[.*?\]|\(.*?\)|[\.,;:]|\s+in\s+\d{4}|$)",
+    re.I,
+)
+_BANC_GENERIC_WORDS = {
+    "park", "hall", "view", "beach", "bay", "point", "spring", "springs", "lake",
+    "river", "city", "hotel", "house", "depot", "station", "school", "church",
+    "hill", "hills", "valley", "falls", "camp", "main", "broadway", "market",
+    "mission", "union", "west", "east", "north", "south", "high", "center",
+    "port", "island", "mount", "fort", "rock", "oak", "pine", "palm", "rose",
+    "grant", "lincoln", "state", "pacific", "central", "ocean", "bridge",
+    "street", "avenue", "square", "plaza", "courthouse", "library", "university",
+    "college", "front", "back", "side", "home", "streetcar", "streetcars", "capitol",
+    "water", "canal", "harbor", "canyon", "grove", "forest", "garden", "gardens",
+    "opera", "theatre", "theater", "temple", "cathedral", "tower", "gate",
+    "golden", "silver", "sunset", "sunrise", "forest", "meadow", "creek", "falls",
+    "club", "hospital", "academy", "normal", "mine", "works", "bank", "block",
+}
+
+_BANC_SF_LANDMARKS = [
+    (r"camulos\s+rancho|rancho\s+camulos", (34.40500, -118.75560, "Rancho Camulos, Ventura Co., CA")),
+    (r"university\s+ave(?:nue)?,?\s+palo\s+alto", (37.44450, -122.16100, "University Avenue, Palo Alto, CA")),
+    (r"stanford|memorial\s+church", (37.42750, -122.16970, "Stanford University, CA")),
+    (r"palo\s+alto", (37.44190, -122.14300, "Palo Alto, CA")),
+    (r"hotel\s+vendome", (37.34555, -121.89475, "Hotel Vendome, San Jose, CA")),
+    (r"hotel\s+montgomery", (37.33271, -121.88807, "Hotel Montgomery, San Jose, CA")),
+    (r"alum\s+rock\s+park", (37.39869, -121.80323, "Alum Rock Park, San Jose, CA")),
+    (r"san\s+jose.*(?:electric\s+tower|city\s+hall|post\s+office|st\.?\s*joseph|plaza)|(?:electric\s+tower|city\s+hall\s+park|city\s+hall\s+square|post\s+office).*san\s+jose", (37.33260, -121.88980, "Plaza Park / Old City Hall, San Jose, CA")),
+    (r"agnews", (37.40980, -121.93145, "Agnews State Hospital, Santa Clara, CA")),
+    (r"nob\s+hill|fairmont\s+hotel|mark\s+hopkins|flood\s+(?:mansion|residence)|huntington\s+(?:park|mansion|residence)|grace\s+(?:church|cathedral)|california\s+and\s+(?:powell|mason|taylor|jones)", (37.79240, -122.41020, "Nob Hill, San Francisco, CA")),
+    (r"cliff\s+house|seal\s+rocks?", (37.77847, -122.51396, "Cliff House & Seal Rocks, San Francisco, CA")),
+    (r"sutro\s+baths?", (37.78044, -122.51367, "Sutro Baths, San Francisco, CA")),
+    (r"sutro\s+heights", (37.77770, -122.51050, "Sutro Heights, San Francisco, CA")),
+    (r"dutch\s+windmill|murphy\s+windmill", (37.77030, -122.50940, "Dutch Windmill, Golden Gate Park, SF")),
+    (r"japanese\s+tea\s+garden", (37.77012, -122.47019, "Japanese Tea Garden, Golden Gate Park, SF")),
+    (r"conservatory(?:\s+of\s+flowers)?", (37.77262, -122.46026, "Conservatory of Flowers, Golden Gate Park, SF")),
+    (r"stow\s+lake|strawberry\s+hill|huntington\s+falls", (37.76860, -122.47540, "Stow Lake / Strawberry Hill, Golden Gate Park, SF")),
+    (r"music\s+concourse|spreckels\s+temple|band\s+stand|bandshell|de\s+young|memorial\s+museum|academy\s+of\s+sciences|affliliated\s+colleges", (37.77000, -122.46750, "Music Concourse, Golden Gate Park, SF")),
+    (r"children['’]?s\s+playground|sharon\s+quarter|carousel", (37.76800, -122.45780, "Children's Playground, Golden Gate Park, SF")),
+    (r"golden\s+gate\s+park|park\s+lodge|panhandle", (37.76942, -122.48621, "Golden Gate Park, San Francisco, CA")),
+    (r"ocean\s+beach", (37.75950, -122.51070, "Ocean Beach, San Francisco, CA")),
+    (r"ferry\s+building|union\s+ferry\s+depot|foot\s+of\s+market", (37.79552, -122.39370, "Ferry Building, San Francisco, CA")),
+    (r"palace\s+hotel", (37.78816, -122.40182, "Palace Hotel, Market & New Montgomery, SF")),
+    (r"grand\s+hotel", (37.78840, -122.40110, "Grand Hotel, Market & 2nd, San Francisco, CA")),
+    (r"call\s+building|spreckels\s+building|claus\s+spreckels|newspaper\s+row|examiner\s+building|chronicle\s+building", (37.78675, -122.40361, "Call Building, 3rd & Market, SF")),
+    (r"lotta['’]?s\s+fountain|third\s+(?:and|&)\s+market|3rd\s+(?:and|&)\s+market|kearny\s+(?:and|&)\s+market", (37.78769, -122.40328, "Lotta's Fountain, Market & Kearny, SF")),
+    (r"st\.?\s*francis\s+hotel|saint\s+francis\s+hotel", (37.78806, -122.40928, "St. Francis Hotel, Union Square, SF")),
+    (r"union\s+square|dewey\s+monument", (37.78799, -122.40744, "Union Square, San Francisco, CA")),
+    (r"flood\s+building", (37.78470, -122.40740, "Flood Building, Powell & Market, SF")),
+    (r"emporium", (37.78415, -122.40635, "The Emporium, 835 Market St., SF")),
+    (r"u\.?s\.?\s*mint|old\s+mint", (37.78283, -122.40724, "U.S. Mint, 5th & Mission, SF")),
+    (r"old\s+city\s+hall|city\s+hall|civic\s+center|mechanics['’]?\s+pavilion|hall\s+of\s+records", (37.77930, -122.41930, "City Hall & Civic Center, San Francisco, CA")),
+    (r"u\.?s\.?\s*post\s+office|post\s+office|7th\s+(?:and|&)\s+mission", (37.77980, -122.41195, "Old Post Office, 7th & Mission, SF")),
+    (r"hibernia\s+bank|jones\s+(?:and|&)\s+mcallister", (37.78102, -122.41264, "Hibernia Bank, Market & Jones, SF")),
+    (r"majestic\s+theatre|columbia\s+theatre|tivoli\s+opera|orpheum", (37.78220, -122.41060, "Market & 8th–9th Theatres, SF")),
+    (r"mills\s+building|merchants['’]?\s+exchange|kohl\s+building|sansome\s+(?:and|&)\s+california|montgomery\s+block|bank\s+of\s+california|stock\s+exchange|financial\s+district", (37.79150, -122.40210, "Financial District, San Francisco, CA")),
+    (r"portsmouth\s+(?:square|plaza)", (37.79458, -122.40504, "Portsmouth Square, San Francisco, CA")),
+    (r"chinatown|dupont\s+street|grant\s+avenue|stockton\s+and\s+(?:clay|washington|sacramento)|grand\s+chinese\s+theatre|ross\s+alley|spo?fford|waverly", (37.79414, -122.40780, "Chinatown, San Francisco, CA")),
+    (r"telegraph\s+hill|north\s+beach|coit|washington\s+square|ss\.?\s*peter\s+and\s+paul", (37.80240, -122.40580, "Telegraph Hill / North Beach, SF")),
+    (r"russian\s+hill", (37.80110, -122.41940, "Russian Hill, San Francisco, CA")),
+    (r"fisherman['’]?s\s+wharf|meiggs\s+wharf", (37.80800, -122.41770, "Fisherman's Wharf, San Francisco, CA")),
+    (r"fort\s+point|fort\s+winfield\s+scott", (37.81060, -122.47700, "Fort Point, San Francisco, CA")),
+    (r"presidio|crissy\s+field|baker\s+beach", (37.79890, -122.46620, "The Presidio, San Francisco, CA")),
+    (r"alcatraz", (37.82698, -122.42296, "Alcatraz Island, San Francisco, CA")),
+    (r"st\.?\s*ignatius(?:\s+church|\s+college)?|saint\s+ignatius", (37.78110, -122.41480, "St. Ignatius Church (1906 Van Ness/Hayes), SF")),
+    (r"st\.?\s*mary['’]?s\s+cathedral|saint\s+mary['’]?s\s+cathedral|st\.?\s*mary['’]?s\s+church", (37.78340, -122.42160, "St. Mary's Cathedral, Van Ness & O'Farrell, SF")),
+    (r"st\.?\s*dominic['’]?s", (37.78850, -122.43570, "St. Dominic's Church, San Francisco, CA")),
+    (r"temple\s+emanu-?el", (37.78820, -122.41090, "Temple Emanu-El (1906 Sutter St.), SF")),
+    (r"mission\s+dolores|dolores\s+park|16th\s+(?:and|&)\s+dolores|mission\s+san\s+francisco", (37.76430, -122.42690, "Mission Dolores, San Francisco, CA")),
+    (r"mission\s+high\s+school|18th\s+(?:and|&)\s+dolores|18th\s+street|valencia\s+street|valencia\s+hotel", (37.76180, -122.42200, "Mission & Valencia Streets, SF")),
+    (r"jefferson\s+square", (37.78150, -122.42720, "Jefferson Square, San Francisco, CA")),
+    (r"lafayette\s+(?:park|square)", (37.79160, -122.42760, "Lafayette Park, San Francisco, CA")),
+    (r"hamilton\s+square", (37.78500, -122.43420, "Hamilton Square, San Francisco, CA")),
+    (r"lobos\s+square|fort\s+mason", (37.80150, -122.43350, "Lobos Square / Fort Mason, SF")),
+    (r"alamo\s+square", (37.77626, -122.43286, "Alamo Square, San Francisco, CA")),
+    (r"twin\s+peaks|market\s+street\s+from\s+twin", (37.75440, -122.44770, "Twin Peaks, San Francisco, CA")),
+    (r"van\s+ness\s+(?:ave|avenue)", (37.78800, -122.42160, "Van Ness Avenue, San Francisco, CA")),
+    (r"south\s+of\s+market|howard\s+street|folsom\s+street|harrison\s+street|dore\s+street|brannan\s+street|townsend\s+street|rincon\s+hill|bryant\s+street", (37.77660, -122.40500, "South of Market, San Francisco, CA")),
+    (r"mission\s+street", (37.78050, -122.40900, "Mission Street, San Francisco, CA")),
+    (r"market\s+street", (37.78360, -122.40680, "Market Street, San Francisco, CA")),
+    (r"california\s+street", (37.79260, -122.40550, "California Street, San Francisco, CA")),
+    (r"montgomery\s+street", (37.79320, -122.40340, "Montgomery Street, San Francisco, CA")),
+    (r"geary\s+(?:st|street)", (37.78710, -122.41100, "Geary Street, San Francisco, CA")),
+    (r"post\s+(?:st|street)", (37.78850, -122.40900, "Post Street, San Francisco, CA")),
+    (r"sutter\s+(?:st|street)", (37.78970, -122.40950, "Sutter Street, San Francisco, CA")),
+    (r"bush\s+(?:st|street)", (37.79080, -122.40900, "Bush Street, San Francisco, CA")),
+    (r"pine\s+(?:st|street)", (37.79180, -122.40800, "Pine Street, San Francisco, CA")),
+    (r"sacramento\s+(?:st|street)", (37.79330, -122.40850, "Sacramento Street, San Francisco, CA")),
+    (r"clay\s+(?:st|street)", (37.79420, -122.40650, "Clay Street, San Francisco, CA")),
+    (r"washington\s+(?:st|street)", (37.79520, -122.40700, "Washington Street, San Francisco, CA")),
+    (r"jackson\s+(?:st|street)", (37.79630, -122.40750, "Jackson Street, San Francisco, CA")),
+    (r"fillmore\s+(?:st|street)", (37.78580, -122.43300, "Fillmore Street, San Francisco, CA")),
+    (r"polk\s+(?:st|street)", (37.78750, -122.41920, "Polk Street, San Francisco, CA")),
+    (r"powell\s+(?:st|street)", (37.78750, -122.40820, "Powell Street, San Francisco, CA")),
+    (r"mason\s+(?:st|street)", (37.78880, -122.41000, "Mason Street, San Francisco, CA")),
+    (r"taylor\s+(?:st|street)", (37.78880, -122.41170, "Taylor Street, San Francisco, CA")),
+    (r"hyde\s+(?:st|street)", (37.79350, -122.41670, "Hyde Street, San Francisco, CA")),
+    (r"larkin\s+(?:st|street)", (37.78900, -122.41820, "Larkin Street, San Francisco, CA")),
+    (r"kearny\s+(?:st|street)", (37.79180, -122.40460, "Kearny Street, San Francisco, CA")),
+    (r"stockton\s+(?:st|street)", (37.79150, -122.40710, "Stockton Street, San Francisco, CA")),
+    (r"stewart|steuart|spear\s+st|embarcadero|east\s+street|pacific\s+mail\s+dock|waterfront", (37.79240, -122.39120, "Waterfront / Embarcadero, SF")),
+    (r"san\s+francisco\s+bay|golden\s+gate\s+strait|entrance\s+to\s+golden\s+gate|lime\s+point", (37.81990, -122.47830, "Golden Gate Strait, San Francisco, CA")),
+    (r"panama[- ]pacific|jewel\s+city|tower\s+of\s+jewels|palace\s+of\s+fine\s+arts|festival\s+hall|court\s+of\s+the\s+universe", (37.80290, -122.44840, "Panama-Pacific Expo / Marina, SF")),
+    (r"lone\s+mountain|laurel\s+hill|calvary\s+cemetery|odd\s+fellows", (37.78240, -122.45220, "Laurel Hill / Lone Mountain, SF")),
+    (r"ingelside|ingleside|ocean\s+view|lake\s+merced", (37.72150, -122.48750, "Lake Merced / Ingleside, SF")),
+    (r"potrero|union\s+iron\s+works", (37.76100, -122.38500, "Potrero / Union Iron Works, SF")),
+    (r"san\s+bruno\s+road|south\s+san\s+francisco|butchertown", (37.73400, -122.39200, "Bayview / South San Francisco")),
+    (r"san\s+andreas\s+lake|san\s+andreas\s+dam", (37.58600, -122.41200, "San Andreas Lake, San Mateo Co., CA")),
+    (r"crystal\s+springs", (37.51500, -122.35700, "Crystal Springs Lakes, San Mateo Co., CA")),
+    (r"mussel\s+rock", (37.66690, -122.49600, "Mussel Rock, Daly City, CA")),
+    (r"san\s+pedro\s+point|pedro\s+point", (37.59600, -122.51100, "San Pedro Point, Pacifica, CA")),
+    (r"mills\s+college", (37.78100, -122.18200, "Mills College, Oakland, CA")),
+    (r"lake\s+merritt", (37.80120, -122.25910, "Lake Merritt, Oakland, CA")),
+    (r"piedmont\s+park", (37.82130, -122.23470, "Piedmont Park, Oakland, CA")),
+    (r"idora\s+park", (37.84420, -122.26600, "Idora Park, Oakland, CA")),
+    (r"university\s+of\s+california|greek\s+theatre|sather\s+gate|campanile.*berkeley|hearst\s+mining|bacon\s+hall|harmon\s+gym|south\s+hall|mechanics\s+building|agricultural\s+building", (37.87190, -122.25850, "UC Berkeley, CA")),
+    (r"key\s+route.*berkeley|berkeley\s+pier", (37.86350, -122.31350, "Key Route Pier, Berkeley, CA")),
+    (r"oakland\s+harbor|broad\s+gauge\s+mole|oakland\s+mole|oakland\s+pier", (37.80750, -122.32200, "Oakland Mole / Harbor, CA")),
+    (r"lick\s+observatory|mount\s+hamilton", (37.34153, -121.64290, "Lick Observatory, Mt. Hamilton, CA")),
+    (r"mount\s+tamalpais|mill\s+valley", (37.92350, -122.59650, "Mount Tamalpais, CA")),
+    (r"muir\s+woods", (37.89700, -122.58110, "Muir Woods, CA")),
+    (r"yosemite\s+falls", (37.75650, -119.59680, "Yosemite Falls, Yosemite Valley, CA")),
+    (r"bridal\s*veil\s+fall", (37.71680, -119.64620, "Bridalveil Fall, Yosemite, CA")),
+    (r"el\s+capitan", (37.73400, -119.63770, "El Capitan, Yosemite Valley, CA")),
+    (r"half\s+dome", (37.74590, -119.53320, "Half Dome, Yosemite, CA")),
+    (r"glacier\s+point", (37.73040, -119.57360, "Glacier Point, Yosemite, CA")),
+    (r"mirror\s+lake", (37.74880, -119.54940, "Mirror Lake, Yosemite, CA")),
+    (r"vernal\s+fall", (37.72730, -119.54390, "Vernal Fall, Yosemite, CA")),
+    (r"nevada\s+fall", (37.72480, -119.53270, "Nevada Fall, Yosemite, CA")),
+    (r"three\s+brothers", (37.74160, -119.61520, "Three Brothers, Yosemite Valley, CA")),
+    (r"cathedral\s+rock|cathedral\s+spire", (37.71760, -119.62230, "Cathedral Rocks, Yosemite, CA")),
+    (r"sentinel\s+(?:rock|dome)", (37.72290, -119.58440, "Sentinel Rock/Dome, Yosemite, CA")),
+    (r"mariposa\s+(?:big\s+tree|grove)|grizzly\s+giant|wawona", (37.51170, -119.60540, "Mariposa Grove / Wawona, CA")),
+    (r"yosemite", (37.74560, -119.59360, "Yosemite Valley, CA")),
+    (r"hotel\s+del\s+monte|del\s+monte", (36.59690, -121.87400, "Hotel Del Monte, Monterey, CA")),
+    (r"17[- ]mile\s+drive|pebble\s+beach|cypress\s+point|midway\s+point", (36.56800, -121.95000, "17-Mile Drive, Monterey Peninsula, CA")),
+    (r"catalina\s+island|avalon.*catalina", (33.34280, -118.32820, "Avalon, Catalina Island, CA")),
+    (r"mount\s+lowe", (34.23140, -118.10620, "Mount Lowe, CA")),
+    (r"hotel\s+del\s+coronado|coronado\s+beach|tent\s+city.*coronado", (32.68090, -117.17840, "Hotel del Coronado, San Diego, CA")),
+    (r"balboa\s+park|panama[- ]california\s+exposition", (32.73410, -117.14460, "Balboa Park, San Diego, CA")),
+    (r"mission\s+santa\s+barbara", (34.43830, -119.71380, "Mission Santa Barbara, CA")),
+    (r"mission\s+san\s+gabriel", (34.09720, -118.10880, "Mission San Gabriel, CA")),
+    (r"mission\s+san\s+juan\s+capistrano", (33.50170, -117.66260, "Mission San Juan Capistrano, CA")),
+    (r"mission\s+san\s+diego", (32.78450, -117.10640, "Mission San Diego de Alcalá, CA")),
+    (r"mission\s+carmel|carmel\s+mission", (36.54270, -121.91970, "Carmel Mission, CA")),
+    (r"alaska[- ]?yukon[- ]?pacific", (47.65530, -122.30350, "Alaska-Yukon-Pacific Expo, Seattle, WA")),
+    (r"mount\s+rainier|mt\.?\s*rainier|paradise\s+valley.*rainier", (46.85230, -121.76030, "Mount Rainier, WA")),
+    (r"crater\s+lake", (42.94460, -122.10900, "Crater Lake, OR")),
+    (r"multnomah\s+falls", (45.57620, -122.11580, "Multnomah Falls, OR")),
+    (r"temple\s+square.*salt\s+lake", (40.77050, -111.89240, "Temple Square, Salt Lake City, UT")),
+    (r"saltair", (40.74780, -112.18740, "Saltair Pavilion, Great Salt Lake, UT")),
+    (r"great\s+salt\s+lake", (40.79000, -112.18000, "Great Salt Lake, UT")),
+    (r"lake\s+tahoe|emerald\s+bay|tahoe\s+tavern|tallac", (39.09680, -120.03240, "Lake Tahoe, CA/NV")),
+    (r"mount\s+shasta", (41.40920, -122.19490, "Mount Shasta, CA")),
+    (r"castle\s+crags", (41.18600, -122.35300, "Castle Crags, CA")),
+    (r"fort\s+ross", (38.51410, -123.24360, "Fort Ross, Sonoma Co., CA")),
+    (r"point\s+arena", (38.90880, -123.69310, "Point Arena, Mendocino Co., CA")),
+    (r"point\s+reyes", (37.99580, -123.02260, "Point Reyes, Marin Co., CA")),
+    (r"bodega\s+bay", (38.33320, -123.04810, "Bodega Bay, Sonoma Co., CA")),
+]
+
+# Approximate SF downtown street coordinates for 1906 intersection resolution (street N-S vs E-W)
+_EQF_SF_EW = {
+    "jackson": 37.7963, "washington": 37.7953, "clay": 37.7943, "sacramento": 37.7934,
+    "california": 37.7925, "pine": 37.7916, "bush": 37.7907, "sutter": 37.7897,
+    "post": 37.7888, "geary": 37.7876, "ofarrell": 37.7867, "o'farrell": 37.7867,
+    "ellis": 37.7858, "eddy": 37.7848, "turk": 37.7839, "golden gate": 37.7829,
+    "mcallister": 37.7819, "fulton": 37.7798, "grove": 37.7789, "hayes": 37.7779,
+    "fell": 37.7769, "oak": 37.7759, "page": 37.7748, "haight": 37.7738,
+    "waller": 37.7728, "pacific": 37.7973, "broadway": 37.7982, "vallejo": 37.7991,
+    "green": 37.8001, "union": 37.8011, "filbert": 37.8020, "greenwich": 37.8029,
+    "lombard": 37.8038, "chestnut": 37.8047, "francisco": 37.8056, "bay": 37.8065,
+    "howard": 37.7820, "folsom": 37.7804, "harrison": 37.7788, "bryant": 37.7771,
+    "brannan": 37.7755, "townsend": 37.7739, "16th": 37.7652, "17th": 37.7636,
+    "18th": 37.7619, "19th": 37.7603, "20th": 37.7587, "21st": 37.7570,
+    "22nd": 37.7554, "23rd": 37.7538, "24th": 37.7521, "army": 37.7485,
+}
+_EQF_SF_NS = {
+    "east": -122.3935, "embarcadero": -122.3935, "steuart": -122.3948, "spear": -122.3961,
+    "main": -122.3974, "beale": -122.3987, "fremont": -122.4000, "first": -122.4013,
+    "1st": -122.4013, "second": -122.4026, "2nd": -122.4026, "sansome": -122.4014,
+    "montgomery": -122.4034, "third": -122.4040, "3rd": -122.4040, "kearny": -122.4050,
+    "dupont": -122.4066, "grant": -122.4066, "fourth": -122.4057, "4th": -122.4057,
+    "stockton": -122.4079, "fifth": -122.4078, "5th": -122.4078, "powell": -122.4092,
+    "sixth": -122.4100, "6th": -122.4100, "mason": -122.4110, "seventh": -122.4122,
+    "7th": -122.4122, "taylor": -122.4127, "eighth": -122.4144, "8th": -122.4144,
+    "jones": -122.4143, "leavenworth": -122.4160, "hyde": -122.4176, "larkin": -122.4193,
+    "polk": -122.4209, "van ness": -122.4220, "franklin": -122.4237, "gough": -122.4254,
+    "octavia": -122.4270, "laguna": -122.4286, "buchanan": -122.4302, "webster": -122.4319,
+    "fillmore": -122.4335, "steiner": -122.4352, "pierce": -122.4368, "scott": -122.4384,
+    "divisadero": -122.4401, "broderick": -122.4418, "baker": -122.4434, "lyon": -122.4450,
+    "maple": -122.4565, "spruce": -122.4548, "laurel": -122.4532, "cherry": -122.4582,
+    "mission": -122.4195, "valencia": -122.4216, "guerrero": -122.4240, "dolores": -122.4265,
+    "church": -122.4290, "castro": -122.4352, "noe": -122.4328, "sanchez": -122.4310,
+}
+
+_EQF_651_FALLBACK = {
+    "santa clara county": (37.3352, -121.8910, "Santa Clara County, CA"),
+    "san jose": (37.3352, -121.8910, "San Jose, CA"),
+    "palo alto": (37.4419, -122.1430, "Palo Alto, CA"),
+    "san mateo county": (37.5585, -122.3130, "San Mateo County, CA"),
+    "sonoma county": (38.4404, -122.7141, "Sonoma County, CA"),
+    "santa rosa": (38.4404, -122.7141, "Santa Rosa, CA"),
+    "alameda county": (37.8044, -122.2712, "Alameda County, CA"),
+    "oakland": (37.8044, -122.2712, "Oakland, CA"),
+    "berkeley": (37.8715, -122.2730, "Berkeley, CA"),
+    "humboldt county": (40.7990, -124.1637, "Humboldt County, CA"),
+    "monterey county": (36.6002, -121.8947, "Monterey County, CA"),
+    "marin county": (37.9735, -122.5311, "Marin County, CA"),
+    "mendocino county": (39.1502, -123.2078, "Mendocino County, CA"),
+    "los angeles county": (34.0522, -118.2437, "Los Angeles County, CA"),
+    "san bernardino county": (34.1083, -117.2898, "San Bernardino County, CA"),
+    "santa cruz county": (36.9741, -122.0308, "Santa Cruz County, CA"),
+    "san luis obispo county": (35.2828, -120.6596, "San Luis Obispo County, CA"),
+    "kern county": (35.3733, -119.0187, "Kern County, CA"),
+    "contra costa county": (37.9780, -122.0311, "Contra Costa County, CA"),
+    "san benito county": (36.8525, -121.4016, "San Benito County, CA"),
+    "santa barbara county": (34.4208, -119.6982, "Santa Barbara County, CA"),
+    "ventura county": (34.2746, -119.2290, "Ventura County, CA"),
+    "oregon": (45.5234, -122.6762, "Oregon"),
+    "nob hill": (37.7924, -122.4102, "Nob Hill, San Francisco, CA"),
+    "south of market": (37.7766, -122.4050, "South of Market, San Francisco, CA"),
+    "market street": (37.7836, -122.4068, "Market Street, San Francisco, CA"),
+    "golden gate park": (37.7694, -122.4862, "Golden Gate Park, San Francisco, CA"),
+    "financial district": (37.7915, -122.4021, "Financial District, San Francisco, CA"),
+    "mission district": (37.7599, -122.4148, "Mission District, San Francisco, CA"),
+    "california street": (37.7926, -122.4055, "California Street, San Francisco, CA"),
+    "chinatown": (37.7941, -122.4078, "Chinatown, San Francisco, CA"),
+    "union square": (37.7880, -122.4074, "Union Square, San Francisco, CA"),
+    "van ness avenue": (37.7880, -122.4216, "Van Ness Avenue, San Francisco, CA"),
+    "mission street": (37.7805, -122.4090, "Mission Street, San Francisco, CA"),
+    "north beach": (37.8024, -122.4058, "North Beach, San Francisco, CA"),
+    "telegraph hill": (37.8024, -122.4058, "Telegraph Hill, San Francisco, CA"),
+    "russian hill": (37.8011, -122.4194, "Russian Hill, San Francisco, CA"),
+    "montgomery street": (37.7932, -122.4034, "Montgomery Street, San Francisco, CA"),
+    "portsmouth square": (37.7946, -122.4050, "Portsmouth Square, San Francisco, CA"),
+    "valencia street": (37.7625, -122.4215, "Valencia Street, San Francisco, CA"),
+    "lafayette park": (37.7916, -122.4276, "Lafayette Park, San Francisco, CA"),
+    "hamilton square": (37.7850, -122.4342, "Hamilton Square, San Francisco, CA"),
+    "jefferson square": (37.7815, -122.4272, "Jefferson Square, San Francisco, CA"),
+    "dolores park": (37.7596, -122.4269, "Dolores Park, San Francisco, CA"),
+}
+
+_GEONAMES_US_CACHE: dict | None = None
+
+
+def _banc_norm(s: str) -> str:
+    s = s.lower().replace("st.", "saint ").replace("mt.", "mount ").replace("ft.", "fort ")
+    s = re.sub(r"[^a-z0-9\s]", " ", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def _load_geonames_us_index(raw_cache: Path | None) -> tuple[dict, dict]:
+    global _GEONAMES_US_CACHE
+    if _GEONAMES_US_CACHE is not None:
+        return _GEONAMES_US_CACHE
+    tmp_ctx = None
+    if raw_cache:
+        zp = raw_cache / "geonames" / "US.zip"
+    else:
+        tmp_ctx = tempfile.TemporaryDirectory(prefix="banc_gn_")
+        zp = Path(tmp_ctx.name) / "US.zip"
+    zp.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        if not zp.exists():
+            fetch_bytes(f"{GEONAMES_DUMP_BASE}/US.zip", cache_file=zp, timeout=120)
+        else:
+            print(f"  Using cached {zp.name} ({zp.stat().st_size / (1024*1024):.1f} MB)", flush=True)
+        valid_states = set(_BANC_STATES.values())
+        ppl_by_sn: dict[tuple[str, str], tuple[int, float, float, str]] = {}
+        feat_by_sn: dict[tuple[str, str], list[tuple[float, float, str]]] = defaultdict(list)
+        keep_fcodes = {
+            "PRK", "SCH", "UNIV", "CH", "HTL", "HOSP", "LIBR", "MUS", "MNMT", "RSTN",
+            "DAM", "LK", "MT", "ISL", "BAY", "FALL", "CAVE", "CAP", "CRTHS", "PO",
+            "BLDG", "CMP", "CEMT", "GOLF", "BDG", "HBR", "LTHSE", "AIRP", "AMTH",
+            "ZOO", "GDN", "PLAZA", "CLG", "TWR", "OBPT",
+        }
+        with zipfile.ZipFile(zp) as zf:
+            with zf.open("US.txt") as fh:
+                for raw in fh:
+                    p = raw.decode("utf-8", errors="replace").split("\t")
+                    if len(p) < 15:
+                        continue
+                    st = p[10]
+                    if st not in valid_states:
+                        continue
+                    fc, fcode = p[6], p[7]
+                    if fc not in ("P", "L", "T", "H", "S"):
+                        continue
+                    name = p[1].strip()
+                    if len(name) < 3:
+                        continue
+                    try:
+                        lat, lng = float(p[4]), float(p[5])
+                        pop = int(p[14]) if p[14].isdigit() else 0
+                    except Exception:
+                        continue
+                    nn = _banc_norm(name)
+                    if not nn:
+                        continue
+                    if fc == "P" and fcode in ("PPL", "PPLA", "PPLA2", "PPLA3", "PPLC", "PPLX", "PPLQ"):
+                        score = pop + (100000 if fcode.startswith("PPLA") else 0) + (50000 if fcode == "PPL" else 0)
+                        cur = ppl_by_sn.get((st, nn))
+                        if cur is None or score > cur[0]:
+                            ppl_by_sn[(st, nn)] = (score, lat, lng, name)
+                    elif st in _BANC_WEST and fcode in keep_fcodes and len(feat_by_sn[(st, nn)]) < 6:
+                        feat_by_sn[(st, nn)].append((lat, lng, name))
+        _GEONAMES_US_CACHE = (ppl_by_sn, dict(feat_by_sn))
+        return _GEONAMES_US_CACHE
+    finally:
+        if tmp_ctx is not None:
+            tmp_ctx.cleanup()
+
+
+def _fetch_bancroft_oai_marc(set_spec: str, cache_file: Path | None) -> list[dict]:
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        return [json.loads(line) for line in cache_file.read_text(encoding="utf-8").splitlines() if line.strip()]
+    records: list[dict] = []
+    token: str | None = None
+    page = 0
+    while True:
+        page += 1
+        if token:
+            url = f"{BANCROFT_OAI_BASE}?verb=ListRecords&resumptionToken={urllib.parse.quote(token)}"
+        else:
+            url = f"{BANCROFT_OAI_BASE}?verb=ListRecords&metadataPrefix=marcxml&set={urllib.parse.quote(set_spec)}"
+        raw = None
+        last_err = None
+        for attempt in range(6):
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": APP_USER_AGENT})
+                with urllib.request.urlopen(req, timeout=45) as resp:
+                    raw = resp.read()
+                break
+            except Exception as exc:
+                last_err = exc
+                time.sleep(3.0 * (attempt + 1))
+        if raw is None:
+            raise RuntimeError(f"Failed OAI fetch for {set_spec} p{page}: {last_err}")
+        root = ET.fromstring(raw)
+        if root.find("o:error", BANCROFT_NS) is not None:
+            break
+        for rec in root.findall(".//o:record", BANCROFT_NS):
+            hdr = rec.find("o:header", BANCROFT_NS)
+            if hdr is not None and hdr.attrib.get("status") == "deleted":
+                continue
+            mrec = rec.find(".//m:record", BANCROFT_NS)
+            if mrec is None:
+                continue
+            rid = mrec.findtext("m:controlfield[@tag='001']", "", BANCROFT_NS).strip()
+            title = title_b = date260 = date269 = pub = creator = series = callno = col_982 = ""
+            notes, s651, s650, s610, g, imgs = [], [], [], [], [], []
+            for df in mrec.findall("m:datafield", BANCROFT_NS):
+                tag = df.attrib.get("tag", "")
+                sfs = [(sf.attrib.get("code", ""), (sf.text or "").strip()) for sf in df.findall("m:subfield", BANCROFT_NS) if (sf.text or "").strip()]
+                if not sfs:
+                    continue
+                sfd: dict[str, list[str]] = {}
+                for k, v in sfs:
+                    sfd.setdefault(k, []).append(v)
+                if tag == "245":
+                    title = " ".join(sfd.get("a", []))
+                    title_b = " ".join(sfd.get("b", []))
+                elif tag == "260":
+                    date260 = " ".join(sfd.get("c", []))
+                    if not pub:
+                        pub = " ".join(sfd.get("b", []))
+                elif tag == "269":
+                    date269 = " ".join(sfd.get("a", []))
+                elif tag in ("100", "110") and not creator:
+                    creator = " ".join(sfd.get("a", []))
+                elif tag in ("700", "710"):
+                    v = " ".join(sfd.get("a", []))
+                    if v and not pub and "publisher" in v.lower():
+                        pub = v
+                    elif v and not creator:
+                        creator = v
+                elif tag == "490":
+                    series = " ".join(sfd.get("a", []))
+                elif tag == "024" and not callno:
+                    callno = " ".join(sfd.get("a", []))
+                elif tag == "500":
+                    notes.extend(sfd.get("a", []))
+                elif tag == "651":
+                    s651.append(" -- ".join(v for k, v in sfs if k in ("a", "z", "x", "y")))
+                elif tag == "650":
+                    s650.append(" -- ".join(v for k, v in sfs if k in ("a", "z")))
+                elif tag == "610":
+                    s610.append(" ".join(v for k, v in sfs if k in ("a", "b")))
+                elif tag == "655":
+                    g.extend(sfd.get("a", []))
+                elif tag == "982" and not col_982:
+                    col_982 = " ".join(sfd.get("a", []))
+                elif tag == "856":
+                    u = (sfd.get("u") or [""])[0]
+                    y = (sfd.get("y") or [""])[0]
+                    sz = (sfd.get("s") or ["0"])[0]
+                    if "digicoll.lib.berkeley.edu/record/" in u and u.lower().endswith((".jpg", ".jpeg")):
+                        imgs.append({"u": u, "y": y, "s": int(sz) if sz.isdigit() else 0})
+            if not rid or not imgs:
+                continue
+            front = [im for im in imgs if im["y"].lower() == "front"] or imgs
+            records.append({
+                "id": rid,
+                "t": f"{title} {title_b}".strip() if title_b else title,
+                "d": date260,
+                "y": date269,
+                "p": pub,
+                "cr": creator,
+                "sr": series,
+                "cn": callno,
+                "n": notes[:4],
+                "s651": s651,
+                "s650": s650[:5],
+                "s610": s610[:5],
+                "g": g[:3],
+                "c982": col_982,
+                "im": front[0]["u"],
+                "sz": front[0]["s"],
+            })
+        rt = root.find(".//o:resumptionToken", BANCROFT_NS)
+        if rt is not None and (rt.text or "").strip():
+            token = rt.text.strip()
+        else:
+            break
+        if page == 1 or page % 20 == 0:
+            print(f"    [{set_spec}] OAI page {page}: {len(records):,} records", flush=True)
+        time.sleep(0.35)
+    if cache_file:
+        cache_file.parent.mkdir(parents=True, exist_ok=True)
+        cache_file.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in records) + "\n", encoding="utf-8")
+    return records
+
+
+def _banc_clean_title(t: str) -> str:
+    t = re.sub(r"\b(?:KRANSKY['’]?S\s+)?S\s*CAN\s+\S+(?:\s+VIG\.?)?", "", t, flags=re.I)
+    t = re.sub(r"\s*\[(?:front|back)\s+cover[^\]]*\]\s*", " ", t, flags=re.I)
+    return clean_str(t.strip(" ,;"), max_len=165)
+
+
+def _banc_dist_deg(a: tuple[float, float], b: tuple[float, float]) -> float:
+    return math.hypot(a[0] - b[0], (a[1] - b[1]) * math.cos(math.radians(a[0])))
+
+
+def _banc_parse_img_key(rid: str, url: str) -> str | None:
+    m = re.match(r"^https://digicoll\.lib\.berkeley\.edu/record/(\d+)/files/([A-Za-z0-9._-]+)$", url)
+    if not m:
+        return None
+    return f"{m.group(1)}|{m.group(2)}"
+
+
+def _geocode_bancroft_eqf(rec: dict, ppl_by_sn: dict, feat_by_sn: dict) -> tuple[float, float, str] | None:
+    t = _banc_clean_title(rec.get("t") or "")
+    s651_raw = " ".join(rec.get("s651") or [])
+    s651_l = s651_raw.lower()
+    blob = f"{t} | {s651_raw}"
+    t_l = t.lower()
+    if any(w in t_l for w in ("unidentified location", "earthq. clause", "earthquake clause", "various earthquake", "correspondence:", "letter to ", "manuscript letter", "proclamation by", "municipal reports")):
+        return None
+
+    # 1. Exact SF street intersection (e.g. "Maple & Washington Streets", "18th and Valencia")
+    m_int = re.search(
+        r"\b((?:van\s+ness|golden\s+gate|o['’]?farrell|\d+(?:st|nd|rd|th)|[a-z]{3,14}))\s*(?:st\.?|street|ave\.?|avenue)?\s*(?:and|&|at)\s*((?:van\s+ness|golden\s+gate|o['’]?farrell|\d+(?:st|nd|rd|th)|[a-z]{3,14}))\s*(?:st\.?|street|ave\.?|avenue|streets)?\b",
+        t_l,
+    )
+    if m_int and ("san francisco" in s651_l or "s.f." in t_l or not any(c in s651_l for c in ("santa clara", "san jose", "oakland", "berkeley", "santa rosa", "los angeles", "sonoma", "humboldt", "monterey"))):
+        a, b = m_int.group(1).strip(), m_int.group(2).strip()
+        lat = _EQF_SF_EW.get(a) or _EQF_SF_EW.get(b)
+        lng = _EQF_SF_NS.get(a) or _EQF_SF_NS.get(b)
+        if lat and lng and ((a in _EQF_SF_EW and b in _EQF_SF_NS) or (b in _EQF_SF_EW and a in _EQF_SF_NS)):
+            return (lat, lng, f"{a.title()} & {b.title()} Sts., San Francisco, CA")
+
+    # 2. Specific curated California / SF landmarks (check title first, then s651)
+    for pat, loc in _BANC_SF_LANDMARKS:
+        if re.search(pat, t, re.I):
+            # Guard against SF street/landmark names matching Santa Rosa/San Jose/Oakland City Hall
+            if "city hall" in pat and any(c in blob.lower() for c in ("san jose", "santa rosa", "oakland", "berkeley", "los angeles", "san mateo")):
+                continue
+            return loc
+
+    # 3. GeoNames California town/city mentioned in title
+    for seg in re.split(r"[,.;:\(\)\[\]]", t):
+        ns = _banc_norm(seg)
+        if not ns or len(ns) < 4:
+            continue
+        words = ns.split()
+        for ck in ([ns] + ([" ".join(words[-2:])] if len(words) >= 2 else [])):
+            if ck in _BANC_GENERIC_WORDS or ck in ("california", "san francisco", "usa", "calif", "cal"):
+                continue
+            if ("CA", ck) in ppl_by_sn:
+                score, lat, lng, disp = ppl_by_sn[("CA", ck)]
+                if score >= 50000 and ("san francisco" not in s651_l or ck in ("oakland", "berkeley", "alameda", "palo alto", "stanford", "san jose", "santa rosa", "sausalito", "san rafael", "san mateo", "redwood city", "burlingame", "san bruno", "colma", "daly city")):
+                    return (lat, lng, f"{disp}, CA")
+        # Also CA landmark in title if not generic SF
+        if ("CA", ns) in feat_by_sn and len(ns.split()) >= 2:
+            cands = feat_by_sn[("CA", ns)]
+            if len(cands) == 1:
+                lat, lng, disp = cands[0]
+                return (lat, lng, f"{disp}, CA")
+
+    # 4. Geographic subject heading 651 fallback (SF neighborhoods/streets or CA counties)
+    for key, loc in _EQF_651_FALLBACK.items():
+        if key in s651_l:
+            return loc
+    if "san francisco" in s651_l:
+        return (37.7749, -122.4194, "San Francisco, CA")
+    return None
+
+
+def build_bancrofteqf1906(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[251/252] Building UC Berkeley Bancroft Library — 1906 Earthquake & Fire Photographs...", flush=True)
+    cache_file = (raw_cache / "eqf_marc.jsonl") if raw_cache else None
+    recs = _fetch_bancroft_oai_marc("eqf:earthquakeandfire", cache_file)
+    ppl_by_sn, feat_by_sn = _load_geonames_us_index(raw_cache)
+    photo_genres = {"photographs", "stereographs", "postcards", "photograph albums", "cityscapes--california--san francisco"}
+    buckets = defaultdict(list)
+    seen = set()
+    for r in recs:
+        rid = str(r.get("id") or "").strip()
+        if not rid or rid in seen:
+            continue
+        genres = {x.lower().strip() for x in (r.get("g") or [])}
+        if not (genres & photo_genres):
+            continue
+        img_key = _banc_parse_img_key(rid, r.get("im") or "")
+        if not img_key:
+            continue
+        geo = _geocode_bancroft_eqf(r, ppl_by_sn, feat_by_sn)
+        if geo is None:
+            continue
+        lat, lng, place = geo
+        if not (-90 <= lat <= 90 and -180 <= lng <= 180) or (lat == 0 and lng == 0):
+            continue
+        seen.add(rid)
+        ti = _banc_clean_title(r.get("t") or "") or f"1906 Earthquake & Fire #{rid}"
+        raw_dt = clean_str(r.get("y") or r.get("d") or "", max_len=36)
+        yr = extract_year(raw_dt) or extract_year_from_title(ti) or 1906
+        if yr > 1929:
+            continue
+        yr_lbl = raw_dt or str(yr)
+        creator = clean_str(r.get("cr") or r.get("p") or "", max_len=80)
+        cn = clean_str(r.get("cn") or "", max_len=64)
+        notes_parts = [place]
+        if creator:
+            notes_parts.append(creator)
+        if r.get("c982"):
+            notes_parts.append(clean_str(r["c982"], max_len=80))
+        if cn:
+            notes_parts.append(cn)
+        notes_parts.append("UC Berkeley Bancroft Library (Public Domain)")
+        notes = clean_str(" · ".join(notes_parts), max_len=340)
+        buckets[(round(lat, 5), round(lng, 5))].append([f"eqf_{rid}", ti, yr_lbl, yr, notes, 360, 270, img_key, "default", None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "bancrofteqf1906",
+        "title": "UC Berkeley Bancroft Library — 1906 Earthquake & Fire Photographs",
+        "shortTitle": "Bancroft 1906 Earthquake & Fire",
+        "badge": "EQF",
+        "city": "San Francisco, Bay Area & Northern California",
+        "sourceUrl": "https://digicoll.lib.berkeley.edu/collection/EQF",
+        "publisher": "The Bancroft Library, UC Berkeley (OAI-PMH)",
+        "rights": (
+            "Public domain pre-1929 digitized photographs and stereographs from The Bancroft Library's "
+            "Earthquake and Fire Collection (primarily April 1906 San Francisco earthquake & aftermath). "
+            "Researchers may make free and open use of UC Berkeley Library's digitized public domain materials."
+        ),
+        "center": [37.783, -122.415],
+        "zoom": 13,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": len(recs),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://digicoll.lib.berkeley.edu/record/{v0}/files/{v1}",
+                "preview": "https://digicoll.lib.berkeley.edu/record/{v0}/files/{v1}",
+                "full": "https://digicoll.lib.berkeley.edu/record/{v0}/files/{v1}",
+                "page": "https://digicoll.lib.berkeley.edu/record/{v0}",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+def _geocode_bancroft_postcard(rec: dict, ppl_by_sn: dict, feat_by_sn: dict) -> tuple[float, float, str] | None:
+    t = re.sub(r"\[(?:front|back)\s+cover.*$", "", rec.get("t") or "", flags=re.I)
+    t = re.sub(r"\b(?:KRANSKY['’]?S\s+)?SCAN\s+\S+", "", t, flags=re.I)
+    t = re.sub(r"\s*\[.*?\]\s*", " ", t).strip()
+    if not t or t.lower().startswith(("back cover", "front cover")):
+        return None
+    if "camulos" in t.lower():
+        return (34.40500, -118.75560, "Rancho Camulos, Ventura Co., CA")
+    matches = list(_BANC_STATE_RE.finditer(t))
+    st = _BANC_STATES.get(matches[-1].group(1).lower().rstrip(".")) if matches else None
+    pre = t[:matches[-1].start()].strip(" ,.;:-") if matches else t.strip(" ,.;:-")
+    segs = [s.strip(" ,.;:-") for s in re.split(r",|\.\s+", pre) if s.strip(" ,.;:-")]
+    if not segs:
+        return None
+
+    city_pt: tuple[float, float] | None = None
+    city_name: str | None = None
+    city_idx = -1
+    if st:
+        for i in range(len(segs) - 1, -1, -1):
+            ns = _banc_norm(segs[i])
+            if not ns or len(ns) < 3:
+                continue
+            words = ns.split()
+            cand_keys = [ns]
+            if len(words) >= 2:
+                cand_keys.append(" ".join(words[-2:]))
+                cand_keys.append(words[-1])
+            for ck in cand_keys:
+                if len(ck.split()) == 1 and ck in _BANC_GENERIC_WORDS:
+                    continue
+                if (st, ck) in ppl_by_sn:
+                    _, lat, lng, disp = ppl_by_sn[(st, ck)]
+                    city_pt = (lat, lng)
+                    city_name = f"{disp}, {st}"
+                    city_idx = i
+                    break
+            if city_pt:
+                break
+
+    # Refine with curated SF/CA/West landmarks FIRST (strict radius if city is known)
+    for pat, (llat, llng, ldisp) in _BANC_SF_LANDMARKS:
+        if re.search(pat, t, re.I):
+            if city_pt is None:
+                return (llat, llng, ldisp)
+            if _banc_dist_deg((llat, llng), city_pt) < 0.35:
+                return (llat, llng, ldisp)
+
+    if city_pt is None:
+        return None
+
+    # Refine via GeoNames Western landmark features within tight 0.06 deg (~6 km) of matched city
+    if st in _BANC_WEST and city_idx > 0:
+        for j in range(city_idx):
+            sn = _banc_norm(segs[j])
+            if not sn or len(sn) < 4:
+                continue
+            cands = feat_by_sn.get((st, sn), [])
+            if not cands and sn.endswith("s"):
+                cands = feat_by_sn.get((st, sn[:-1]), [])
+            if cands:
+                near = [(_banc_dist_deg((la, lo), city_pt), la, lo, nm) for la, lo, nm in cands]
+                near.sort()
+                if near[0][0] < 0.06:
+                    _, la, lo, nm = near[0]
+                    return (la, lo, f"{nm}, {city_name}")
+    return (city_pt[0], city_pt[1], city_name or "")
+
+
+def build_bancroftpostcards(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[252/252] Building UC Berkeley Bancroft Library — Edward H. Mitchell Postcards (1898–1919)...", flush=True)
+    cache_file = (raw_cache / "bancpostcards_marc.jsonl") if raw_cache else None
+    recs = _fetch_bancroft_oai_marc("bancpostcards", cache_file)
+    ppl_by_sn, feat_by_sn = _load_geonames_us_index(raw_cache)
+    buckets = defaultdict(list)
+    seen = set()
+    for r in recs:
+        rid = str(r.get("id") or "").strip()
+        if not rid or rid in seen:
+            continue
+        img_key = _banc_parse_img_key(rid, r.get("im") or "")
+        if not img_key:
+            continue
+        geo = _geocode_bancroft_postcard(r, ppl_by_sn, feat_by_sn)
+        if geo is None:
+            continue
+        lat, lng, place = geo
+        if not (-90 <= lat <= 90 and -180 <= lng <= 180) or (lat == 0 and lng == 0):
+            continue
+        seen.add(rid)
+        ti = _banc_clean_title(r.get("t") or "") or f"Bancroft Postcard #{rid}"
+        raw_dt = clean_str(r.get("d") or r.get("y") or "", max_len=40)
+        yr = extract_year(r.get("y") or "") or extract_year(raw_dt) or extract_year_from_title(ti) or 1909
+        if yr > 1929:
+            continue
+        yr_lbl = raw_dt or str(yr)
+        extra_notes = [x for x in (r.get("n") or []) if "kransky" not in x.lower() and "scan" not in x.lower()]
+        notes_parts = [place]
+        if r.get("sr"):
+            notes_parts.append(clean_str(r["sr"], max_len=65))
+        if extra_notes:
+            notes_parts.append(clean_str(extra_notes[0], max_len=70))
+        notes_parts.append("Edward H. Mitchell, Publisher · UC Berkeley Bancroft Library (Public Domain)")
+        notes = clean_str(" · ".join(notes_parts), max_len=340)
+        buckets[(round(lat, 5), round(lng, 5))].append([f"bancpc_{rid}", ti, yr_lbl, yr, notes, 360, 230, img_key, "default", None])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "bancroftpostcards",
+        "title": "UC Berkeley Bancroft Library — Edward H. Mitchell Postcards (1898–1919)",
+        "shortTitle": "Bancroft Historic Postcards (CA & West)",
+        "badge": "BANC",
+        "city": "California, Bay Area & Western United States",
+        "sourceUrl": "https://digicoll.lib.berkeley.edu/collection/BancPostcards",
+        "publisher": "The Bancroft Library, UC Berkeley (Kransky Collection / OAI-PMH)",
+        "rights": (
+            "Pre-1920 U.S. Public Domain digitized postcards from the Walter Robert and Gail Lynn Kransky Collection "
+            "of Edward H. Mitchell postcards (BANC PIC 2017.021) at The Bancroft Library, UC Berkeley. "
+            "Researchers may make free and open use of UC Berkeley Library's digitized public domain materials."
+        ),
+        "center": [37.7749, -122.4194],
+        "zoom": 7,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": len(recs),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": "https://digicoll.lib.berkeley.edu/record/{v0}/files/{v1}",
+                "preview": "https://digicoll.lib.berkeley.edu/record/{v0}/files/{v1}",
+                "full": "https://digicoll.lib.berkeley.edu/record/{v0}/files/{v1}",
+                "page": "https://digicoll.lib.berkeley.edu/record/{v0}",
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -33449,6 +34213,8 @@ BUILDERS = {
     "bermudaaerials": build_bermudaaerials,
     "sjplarbuckle": build_sjplarbuckle,
     "sjplpostcards": build_sjplpostcards,
+    "bancrofteqf1906": build_bancrofteqf1906,
+    "bancroftpostcards": build_bancroftpostcards,
 }
 
 
