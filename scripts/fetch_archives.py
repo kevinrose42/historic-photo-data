@@ -35065,6 +35065,742 @@ def build_timeatlaspostcards(out_dir: Path, raw_cache: Path | None) -> dict:
     return write_archive(out_dir, payload)
 
 
+# ---------------------------------------------------------------------------
+# 257. Musée Gadagne (Ville de Lyon) — Vintage Postcards of Lyon (1900s–1930s)
+# ---------------------------------------------------------------------------
+_LYONGADAGNE_WFS_URL = (
+    "https://data.grandlyon.com/geoserver/ville-de-lyon/ows"
+    "?SERVICE=WFS&VERSION=2.0.0&request=GetFeature"
+    "&typename=ville-de-lyon:lyon.gadagne_carte_postale"
+    "&outputFormat=application/json&SRSNAME=EPSG:4326"
+)
+_LYONGADAGNE_IMG_PREFIX = "https://download.data.grandlyon.com/files/rdata/lyon/gadagne_carte_postale/cartes_postales/"
+_LYONGADAGNE_PAGE_URL = "https://www.data.gouv.fr/datasets/cartes-postales-du-musee-gadagne-de-la-ville-de-lyon/"
+
+
+def build_lyongadagne(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[257/259] Building Musée Gadagne (Ville de Lyon) — Vintage Postcards of Lyon...", flush=True)
+    cache_file = (raw_cache / "lyongadagne.geojson") if raw_cache else None
+    if cache_file and cache_file.exists():
+        data = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        req = urllib.request.Request(
+            _LYONGADAGNE_WFS_URL,
+            headers={"User-Agent": APP_USER_AGENT, "Accept": "application/json"},
+        )
+        with urllib.request.urlopen(req, timeout=45) as resp:
+            raw = resp.read().decode("utf-8", errors="replace")
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(raw, encoding="utf-8")
+        data = json.loads(raw)
+
+    feats = data.get("features") or []
+    buckets = defaultdict(list)
+    seen = set()
+    for f in feats:
+        props = f.get("properties") or {}
+        geom = f.get("geometry") or {}
+        coords = geom.get("coordinates") or []
+        if len(coords) < 2:
+            continue
+        try:
+            lng, lat = float(coords[0]), float(coords[1])
+        except (TypeError, ValueError):
+            continue
+        # Validate Lyon Metro WGS84 bounds
+        if not (45.65 <= lat <= 45.88 and 4.70 <= lng <= 4.98):
+            continue
+        img_url = str(props.get("lien_image") or "").strip()
+        if not img_url.startswith(_LYONGADAGNE_IMG_PREFIX):
+            continue
+        rel = img_url[len(_LYONGADAGNE_IMG_PREFIX):]
+        inv = clean_str(str(props.get("numero_inventaire") or f.get("id") or ""), max_len=40)
+        if not inv or inv in seen:
+            continue
+
+        def _clean_val(v):
+            s = clean_str(str(v or ""), max_len=120)
+            if not s or s.upper() in {"SANS OBJET", "NULL", "NONE", "N/A"}:
+                return ""
+            return s
+
+        titre = _clean_val(props.get("titre_cp"))
+        lieu = _clean_val(props.get("lieu_represente"))
+        adresse = _clean_val(props.get("adresse_pdv") or props.get("adresse"))
+        quartier = _clean_val(props.get("quartier"))
+        arr = _clean_val(props.get("arr_com"))
+        commune = _clean_val(props.get("commune_pdv") or props.get("commune")) or "Lyon"
+        editeur = _clean_val(props.get("editeur"))
+        direction = _clean_val(props.get("direction"))
+        mobilite = _clean_val(props.get("type_mobilite"))
+
+        title = titre or lieu or adresse or quartier or arr or f"Lyon Postcard {inv}"
+        place = " — ".join(p for p in [adresse or lieu, arr or quartier or commune] if p) or "Lyon"
+
+        notes_parts = [place]
+        if direction:
+            notes_parts.append(f"View: {direction.title()}")
+        if mobilite:
+            notes_parts.append(mobilite.replace("_", " ").title())
+        if editeur:
+            notes_parts.append(f"Ed. {editeur}")
+        notes_parts.append(f"Inv. {inv}")
+        notes_parts.append("Musée Gadagne, Ville de Lyon (Licence Ouverte v2.0)")
+        notes = clean_str(" · ".join(notes_parts), max_len=300)
+
+        seen.add(inv)
+        lat_r, lng_r = round(lat, 5), round(lng, 5)
+        buckets[(lat_r, lng_r)].append([inv, clean_str(title, max_len=150), "ca. 1900–1930s", None, notes, 0, 0, rel, "default"])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "lyongadagne",
+        "title": "Musée Gadagne (Ville de Lyon) — Vintage Postcards of Lyon (1900s–1930s)",
+        "shortTitle": "Musée Gadagne (Lyon Postcards)",
+        "badge": "LYO",
+        "city": "Lyon, France",
+        "sourceUrl": _LYONGADAGNE_PAGE_URL,
+        "publisher": "Musée Gadagne — Ville de Lyon / Métropole de Lyon (data.grandlyon.com)",
+        "rights": (
+            "Vintage early 20th-century picture postcards of Lyon and surrounding communes from the Musée Gadagne "
+            "documentation center, published under Licence Ouverte / Etalab v2.0 via Métropole de Lyon WFS."
+        ),
+        "center": [45.7640, 4.8357],
+        "zoom": 13,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": len(feats),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": {
+            "default": {
+                "thumb": f"{_LYONGADAGNE_IMG_PREFIX}{{v}}",
+                "preview": f"{_LYONGADAGNE_IMG_PREFIX}{{v}}",
+                "full": f"{_LYONGADAGNE_IMG_PREFIX}{{v}}",
+                "page": _LYONGADAGNE_PAGE_URL,
+            }
+        },
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# Shared helper for Wikimedia Commons institutional category sets
+# ---------------------------------------------------------------------------
+def _fetch_commons_cat_list(cats: list[tuple[str, str, str]], cache_file: Path | None, label: str) -> list[dict]:
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        return [json.loads(line) for line in cache_file.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+    def api(params: dict) -> dict:
+        params = {**params, "format": "json"}
+        url = f"{COMMONS_API_URL}?{urllib.parse.urlencode(params)}"
+        last_err = None
+        for attempt in range(5):
+            try:
+                req = urllib.request.Request(url, headers={"User-Agent": APP_USER_AGENT, "Accept": "application/json"})
+                with urllib.request.urlopen(req, timeout=30) as resp:
+                    return json.loads(resp.read().decode("utf-8", errors="replace"))
+            except Exception as exc:
+                last_err = exc
+                time.sleep(2.0 * (attempt + 1))
+        raise RuntimeError(f"Commons API failed for {label}: {last_err}")
+
+    rows: list[dict] = []
+    seen_pid: set[str] = set()
+    for cat, cc, cname in cats:
+        titles: list[str] = []
+        cmcontinue = None
+        while True:
+            p = {"action": "query", "list": "categorymembers", "cmtitle": cat, "cmtype": "file", "cmlimit": "500"}
+            if cmcontinue:
+                p["cmcontinue"] = cmcontinue
+            d = api(p)
+            titles.extend(m["title"] for m in d.get("query", {}).get("categorymembers", []))
+            cmcontinue = d.get("continue", {}).get("cmcontinue")
+            if not cmcontinue:
+                break
+            time.sleep(0.06)
+
+        for i in range(0, len(titles), 50):
+            d = api({
+                "action": "query",
+                "titles": "|".join(titles[i:i + 50]),
+                "prop": "imageinfo|coordinates",
+                "iiprop": "url|size|mime|extmetadata",
+                "iiextmetadatafilter": "DateTimeOriginal|LicenseShortName|ImageDescription|Artist",
+            })
+            for pg in (d.get("query", {}).get("pages") or {}).values():
+                pid = str(pg.get("pageid") or "")
+                if not pid or pid in seen_pid or pg.get("missing") is not None:
+                    continue
+                ii = (pg.get("imageinfo") or [{}])[0]
+                em = ii.get("extmetadata") or {}
+                co = (pg.get("coordinates") or [None])[0]
+                seen_pid.add(pid)
+                rows.append({
+                    "pageid": pid,
+                    "title": pg.get("title") or "",
+                    "cc": cc,
+                    "cname": cname,
+                    "cat": cat,
+                    "mime": ii.get("mime") or "",
+                    "w": ii.get("width") or 0,
+                    "h": ii.get("height") or 0,
+                    "url": ii.get("url") or "",
+                    "dt": (em.get("DateTimeOriginal") or {}).get("value") or "",
+                    "lic": (em.get("LicenseShortName") or {}).get("value") or "",
+                    "desc": (em.get("ImageDescription") or {}).get("value") or "",
+                    "lat": co.get("lat") if co else None,
+                    "lng": co.get("lon") if co else None,
+                })
+            time.sleep(0.06)
+        print(f"    fetched {cat[:52]:52s}: {len(titles):4d} files (cum {len(rows)})", flush=True)
+
+    if cache_file:
+        cache_file.parent.mkdir(parents=True, exist_ok=True)
+        cache_file.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows) + "\n", encoding="utf-8")
+    return rows
+
+
+# ---------------------------------------------------------------------------
+# 258. Swiss National Library (CH-NB) — Annemarie Schwarzenbach (1933–1942)
+# ---------------------------------------------------------------------------
+_SCHW_CATS = [
+    ("Category:Photographs by Annemarie Schwarzenbach - Afghanistan", "AF", "Afghanistan"),
+    ("Category:Photographs by Annemarie Schwarzenbach - Iran", "IR", "Iran"),
+    ("Category:Photographs by Annemarie Schwarzenbach - Belgian Congo", "CD", "DR Congo"),
+    ("Category:Photographs by Annemarie Schwarzenbach - United States", "US", "United States"),
+    ("Category:Photographs by Annemarie Schwarzenbach - Switzerland", "CH", "Switzerland"),
+    ("Category:Photographs by Annemarie Schwarzenbach - Sweden", "SE", "Sweden"),
+    ("Category:Photographs by Annemarie Schwarzenbach - India", "IN", "India"),
+    ("Category:Photographs by Annemarie Schwarzenbach - Irak", "IQ", "Iraq"),
+    ("Category:Photographs by Annemarie Schwarzenbach - Portugal", "PT", "Portugal"),
+    ("Category:Photographs by Annemarie Schwarzenbach - Estonia", "EE", "Estonia"),
+    ("Category:Photographs of Poland by Annemarie Schwarzenbach", "PL", "Poland"),
+    ("Category:Photographs by Annemarie Schwarzenbach - Syria", "SY", "Syria"),
+    ("Category:Photographs by Annemarie Schwarzenbach - Turkey", "TR", "Turkey"),
+    ("Category:Photographs by Annemarie Schwarzenbach - Finland", "FI", "Finland"),
+    ("Category:Photographs by Annemarie Schwarzenbach - Morocco", "MA", "Morocco"),
+    ("Category:Photographs by Annemarie Schwarzenbach - Latvija", "LV", "Latvia"),
+    ("Category:Photographs by Annemarie Schwarzenbach - France", "FR", "France"),
+    ("Category:Photographs by Annemarie Schwarzenbach - Austria", "AT", "Austria"),
+    ("Category:Photographs by Annemarie Schwarzenbach - Eritrea", "ER", "Eritrea"),
+    ("Category:Photographs by Annemarie Schwarzenbach - Spain", "ES", "Spain"),
+    ("Category:Photographs by Annemarie Schwarzenbach - Russia", "RU", "Russia"),
+    ("Category:Photographs by Annemarie Schwarzenbach - Czech Republic", "CZ", "Czechia"),
+    ("Category:Photographs by Annemarie Schwarzenbach - Georgia (country)", "GE", "Georgia"),
+    ("Category:Photographs by Annemarie Schwarzenbach - Lebanon", "LB", "Lebanon"),
+    ("Category:Photographs by Annemarie Schwarzenbach - Lietuva", "LT", "Lithuania"),
+    ("Category:Photographs by Annemarie Schwarzenbach - Germany", "DE", "Germany"),
+    ("Category:Photographs by Annemarie Schwarzenbach - Angola", "AO", "Angola"),
+    ("Category:Photographs by Annemarie Schwarzenbach - Bulgaria", "BG", "Bulgaria"),
+    ("Category:Photographs by Annemarie Schwarzenbach - Israel", "IL", "Israel"),
+    ("Category:Photographs by Annemarie Schwarzenbach - Azerbaijan", "AZ", "Azerbaijan"),
+    ("Category:Photographs by Annemarie Schwarzenbach - Salzburg", "AT", "Austria"),
+]
+
+_SCHW_EXONYMS = {
+    ("persepolis", "IR"): (29.9352, 52.8916, "Persepolis"),
+    ("band i amir", "AF"): (34.8400, 67.2300, "Band-e Amir"),
+    ("band e amir", "AF"): (34.8400, 67.2300, "Band-e Amir"),
+    ("band i emir", "AF"): (34.8400, 67.2300, "Band-e Amir"),
+    ("shibar pass", "AF"): (34.9103, 68.2414, "Shibar Pass"),
+    ("shebar pass", "AF"): (34.9103, 68.2414, "Shibar Pass"),
+    ("petseri", "EE"): (57.8167, 27.6000, "Pechory (Petseri)"),
+    ("pechory", "EE"): (57.8167, 27.6000, "Pechory (Petseri)"),
+    ("farmanieh", "IR"): (35.7989, 51.4647, "Farmaniyeh (Tehran)"),
+    ("farmaniye", "IR"): (35.7989, 51.4647, "Farmaniyeh (Tehran)"),
+    ("lavandou", "FR"): (43.1376, 6.3687, "Le Lavandou"),
+    ("san thome", "PT"): (0.3365, 6.7273, "São Tomé"),
+    ("sao tome", "PT"): (0.3365, 6.7273, "São Tomé"),
+    ("sils", "CH"): (46.4285, 9.7634, "Sils im Engadin"),
+    ("sils maria", "CH"): (46.4285, 9.7634, "Sils-Maria"),
+    ("sils baselgia", "CH"): (46.4339, 9.7568, "Sils-Baselgia"),
+    ("jesdegad", "IR"): (31.5142, 52.1292, "Izadkhvast"),
+    ("babylon", "IQ"): (32.5422, 44.4210, "Babylon"),
+    ("ctesiphon", "IQ"): (33.0939, 44.5808, "Ctesiphon"),
+    ("ktesiphon", "IQ"): (33.0939, 44.5808, "Ctesiphon"),
+    ("ur", "IQ"): (30.9628, 46.1031, "Ur"),
+    ("palmyra", "SY"): (34.5504, 38.2686, "Palmyra"),
+    ("baalbek", "LB"): (34.0067, 36.2039, "Baalbek"),
+    ("taxila", "PK"): (33.7463, 72.7875, "Taxila"),
+    ("taxila", "IN"): (33.7463, 72.7875, "Taxila"),
+    ("fatehpur sikri", "IN"): (27.0945, 77.6679, "Fatehpur Sikri"),
+    ("khajuraho", "IN"): (24.8318, 79.9199, "Khajuraho"),
+    ("ajanta", "IN"): (20.5519, 75.7033, "Ajanta Caves"),
+    ("ellora", "IN"): (20.0268, 75.1780, "Ellora Caves"),
+    ("sanchi", "IN"): (23.4793, 77.7397, "Sanchi"),
+    ("konark", "IN"): (19.8876, 86.0945, "Konark"),
+    ("scotts run", "US"): (39.6562, -79.9884, "Scotts Run, WV"),
+    ("pine mountain valley", "US"): (32.8018, -84.8271, "Pine Mountain Valley, GA"),
+    ("near charleston", "US"): (38.3498, -81.6326, "Charleston, WV"),
+    ("teheran", "IR"): (35.6892, 51.3890, "Tehran"),
+    ("schiras", "IR"): (29.5918, 52.5837, "Shiraz"),
+    ("mesched", "IR"): (36.2605, 59.6168, "Mashhad"),
+    ("kermanschah", "IR"): (34.3142, 47.0650, "Kermanshah"),
+    ("hamadan", "IR"): (34.7992, 48.5146, "Hamadan"),
+    ("rescht", "IR"): (37.2808, 49.5832, "Rasht"),
+    ("schuschtar", "IR"): (32.0455, 48.8567, "Shushtar"),
+    ("bagdad", "IQ"): (33.3152, 44.3661, "Baghdad"),
+    ("mosul", "IQ"): (36.3350, 43.1189, "Mosul"),
+    ("basra", "IQ"): (30.5085, 47.7804, "Basra"),
+    ("damaskus", "SY"): (33.5138, 36.2765, "Damascus"),
+    ("aleppo", "SY"): (36.2021, 37.1343, "Aleppo"),
+    ("sultan han", "TR"): (38.2481, 33.5453, "Sultanhanı"),
+    ("danzig", "PL"): (54.3520, 18.6466, "Gdańsk"),
+    ("warschau", "PL"): (52.2297, 21.0122, "Warsaw"),
+    ("krakau", "PL"): (50.0647, 19.9450, "Kraków"),
+    ("lissabon", "PT"): (38.7223, -9.1393, "Lisbon"),
+    ("sandhamn", "SE"): (59.2889, 18.9167, "Sandhamn"),
+    ("sandham", "SE"): (59.2889, 18.9167, "Sandhamn"),
+    ("dannemora", "SE"): (60.1939, 17.8108, "Dannemora"),
+    ("danemura", "SE"): (60.1939, 17.8108, "Dannemora"),
+    ("asmara", "ER"): (15.3229, 38.9251, "Asmara"),
+    ("massawa", "ER"): (15.6079, 39.4746, "Massawa"),
+    ("massaua", "ER"): (15.6079, 39.4746, "Massawa"),
+    ("leopoldville", "CD"): (-4.4419, 15.2663, "Kinshasa (Léopoldville)"),
+    ("elisabethville", "CD"): (-11.6876, 27.5026, "Lubumbashi (Élisabethville)"),
+    ("stanleyville", "CD"): (0.5153, 25.1910, "Kisangani (Stanleyville)"),
+    ("coquilhatville", "CD"): (0.0487, 18.2603, "Mbandaka (Coquilhatville)"),
+    ("costermansville", "CD"): (-2.5083, 28.8608, "Bukavu (Costermansville)"),
+    ("jadotville", "CD"): (-10.9804, 26.7333, "Likasi (Jadotville)"),
+    ("albertville", "CD"): (-5.9383, 29.1947, "Kalemie (Albertville)"),
+    ("matadi", "CD"): (-5.8386, 13.4631, "Matadi"),
+    ("molanda", "CD"): (-4.6000, 15.0500, "Molanda (DR Congo)"),
+    ("likimi", "CD"): (2.8333, 20.7500, "Likimi"),
+    ("adranga", "CD"): (3.4167, 30.6500, "Adranga"),
+    ("bamiyan", "AF"): (34.8100, 67.8212, "Bamyan"),
+    ("mazar i scharif", "AF"): (36.7090, 67.1109, "Mazar-i-Sharif"),
+    ("mazar i sharif", "AF"): (36.7090, 67.1109, "Mazar-i-Sharif"),
+    ("andkhoi", "AF"): (36.9529, 65.1238, "Andkhoy"),
+    ("akche", "AF"): (36.9050, 66.1834, "Aqcha"),
+    ("herat", "AF"): (34.3529, 62.2040, "Herat"),
+    ("kandahar", "AF"): (31.6289, 65.7372, "Kandahar"),
+    ("ghazni", "AF"): (33.5451, 68.4174, "Ghazni"),
+    ("kabul", "AF"): (34.5553, 69.2075, "Kabul"),
+    ("chahrshambe", "AF"): (35.7525, 63.9306, "Chahar Shanbeh"),
+}
+
+
+def build_schwarzenbach(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[258/259] Building Swiss National Library — Annemarie Schwarzenbach (1933–1942)...", flush=True)
+    cache_file = (raw_cache / "schwarzenbach_commons.jsonl") if raw_cache else None
+    recs = _fetch_commons_cat_list(_SCHW_CATS, cache_file, "schwarzenbach")
+    wanted_cc = {cc for _, cc, _ in _SCHW_CATS} | {"PK", "BD", "PS"}
+    gn_idx = _load_geonames_cities500(raw_cache, wanted_cc)
+    skip_tokens = {
+        "unsicher", "lokalisierung", "vermutlich", "region", "landschaft",
+        "nord", "sud", "ost", "west", "unbekannt", "wuste", "gebirge",
+        "engadin", "anatolien", "mazanderan", "elburs gebirge", "fluss kongo",
+    }
+
+    buckets = defaultdict(list)
+    seen = set()
+    allowed_mimes = {"image/jpeg", "image/png", "image/tiff"}
+    for r in recs:
+        pid = str(r.get("pageid") or "").strip()
+        if not pid or pid in seen:
+            continue
+        mime = str(r.get("mime") or "").lower()
+        if mime not in allowed_mimes:
+            continue
+        w, h = int(r.get("w") or 0), int(r.get("h") or 0)
+        if w < 500 or h < 300:
+            continue
+        lic = clean_str(str(r.get("lic") or ""), max_len=40)
+        if not _WEHRLI_OPEN_LIC_RE.search(lic):
+            continue
+        raw_url = str(r.get("url") or "").split("?", 1)[0]
+        if not raw_url.startswith(WM_ORIG_PREFIX):
+            continue
+
+        raw_title = str(r.get("title") or "")
+        if raw_title.startswith("File:"):
+            raw_title = raw_title[5:]
+        clean_t = _WM_EXT_RE.sub("", raw_title).replace("_", " ").strip()
+        t_core = re.sub(r"\s*-\s*Annemarie\s+Schwarzenbach.*$", "", clean_t, flags=re.I)
+        sla_m = re.search(r"(SLA-Schwarzenbach-[A-Za-z0-9-]+)\s*$", clean_t)
+        sla_id = sla_m.group(1) if sla_m else ""
+
+        m = re.match(r"^CH-NB\s*-\s*[^,]+,\s*(.+)$", t_core)
+        if not m:
+            continue
+        parts_sp = re.split(r"\s*-\s+|\s+–\s+", m.group(1), maxsplit=1)
+        place_part = parts_sp[0].strip()
+        subj = parts_sp[1].strip(" ,;:-") if len(parts_sp) > 1 else place_part
+        if re.search(r"\b(unsicher|unbekannt|\?\?)\b", place_part, re.I) and "(" not in place_part:
+            continue
+
+        cands = []
+        for pm in re.findall(r"\(([^)]+)\)", place_part):
+            for alt in re.split(r"[,;/]", pm):
+                cands.append(alt.strip(" ?.,"))
+        main_part = re.sub(r"\([^)]*\)", "", place_part)
+        for seg in re.split(r"[,;/]", main_part):
+            sc = re.sub(r"-[A-Z]{2}$", "", seg.strip(" ?.,"))
+            if sc:
+                cands.append(sc)
+
+        cc_list = ["IN", "PK", "BD"] if r["cc"] == "IN" else (["IL", "PS"] if r["cc"] == "IL" else [r["cc"]])
+        found = None
+        for cand in cands:
+            nc = _norm_place_token(cand)
+            if len(nc) < 2 or nc in skip_tokens:
+                continue
+            for cc in cc_list:
+                if (nc, cc) in _SCHW_EXONYMS:
+                    found = _SCHW_EXONYMS[(nc, cc)]
+                    break
+                if (nc, cc) in gn_idx:
+                    found = gn_idx[(nc, cc)][:3]
+                    break
+            if found:
+                break
+        if not found:
+            continue
+        lat, lng, place = found
+
+        dt_raw = re.sub(r"<[^>]+>", " ", str(r.get("dt") or ""))
+        dt_raw = re.sub(r"date\s+QS:.*$", "", dt_raw, flags=re.I).strip()
+        yr = extract_year(dt_raw) or extract_year_from_title(clean_t)
+        if yr and (yr < 1925 or yr > 1945):
+            continue
+        yr_lbl = str(yr) if yr else (clean_str(dt_raw, max_len=24) or "1933–1942")
+
+        rel = raw_url[len(WM_ORIG_PREFIX):]
+        parts = rel.split("/", 2)
+        if len(parts) != 3 or "|" in parts[2]:
+            continue
+        if mime == "image/tiff":
+            img_key, rule_key = rel, "tif"
+        elif len(parts[2]) > 155 and rel.lower().endswith((".jpg", ".jpeg")):
+            img_key, rule_key = rel, "long"
+        else:
+            img_key, rule_key = f"{parts[0]}/{parts[1]}|{parts[2]}", "default"
+
+        cname = r["cname"]
+        if r["cc"] == "PT" and place == "São Tomé":
+            cname = "São Tomé & Príncipe"
+        display_title = clean_str(f"{place} — {subj}" if subj and subj.lower() != place.lower() else place, max_len=150)
+        notes_parts = [f"{place}, {cname}" if place and place.lower() != cname.lower() else cname]
+        if sla_id:
+            notes_parts.append(sla_id)
+        notes_parts.append(f"Annemarie Schwarzenbach · Swiss National Library ({lic})")
+        notes = clean_str(" · ".join(notes_parts), max_len=300)
+
+        seen.add(pid)
+        buckets[(lat, lng)].append([pid, display_title, yr_lbl, yr, notes, w, h, img_key, rule_key])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "schwarzenbach",
+        "title": "Swiss National Library (CH-NB) — Annemarie Schwarzenbach Global Archive (1933–1942)",
+        "shortTitle": "Annemarie Schwarzenbach (Swiss National Library)",
+        "badge": "CHNB",
+        "city": "Afghanistan, Iran, DR Congo, India, Iraq, Syria, Turkey, US & Europe",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Photographs_by_Annemarie_Schwarzenbach",
+        "publisher": "Swiss National Library (CH-NB / Swiss Literary Archives via Wikimedia Commons)",
+        "rights": (
+            "Public Domain documentary photographs (1933–1942) by Swiss writer and photographer Annemarie Schwarzenbach "
+            "(1908–1942), held by the Swiss National Library (CH-NB, SLA-Schwarzenbach) and shared via Wikimedia Commons. "
+            "City-level locations geocoded via GeoNames cities500 (CC BY 4.0)."
+        ),
+        "center": [30.0, 26.0],
+        "zoom": 3,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": len(recs),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": WM_URL_RULES,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 259. ETH-Bibliothek Zürich — Walter Mittelholzer Flights (1923–1934)
+# ---------------------------------------------------------------------------
+_MITT_CATS = [
+    ("Category:ETH-BIB Mittelholzer-Abyssinia flight 1934", "", "Abyssinia Flight 1934"),
+    ("Category:ETH-BIB Mittelholzer-Lake Chad flight 1930-1931", "", "Lake Chad Flight 1930–1931"),
+    ("Category:ETH-BIB Mittelholzer-North Africa flight 1932", "", "North Africa Flight 1932"),
+    ("Category:ETH-BIB Mittelholzer-Kilimanjaro flight 1929-1930", "", "Kilimanjaro Flight 1929–1930"),
+    ("Category:ETH-BIB Mittelholzer-Persia flight 1924-1925", "", "Persia Flight 1924–1925"),
+    ("Category:Aerial photographs of Iran by Walter Mittelholzer", "IR", "Iran"),
+    ("Category:ETH-BIB Mittelholzer-Mediterranean flight 1928", "", "Mediterranean Flight 1928"),
+    ("Category:ETH-BIB Mittelholzer-Spitsbergen flight 1923", "SJ", "Svalbard"),
+    ("Category:ETH-BIB Mittelholzer-Various flights abroad", "", "Flights Abroad"),
+]
+_MITT_FLIGHT_CCS = {
+    "Category:ETH-BIB Mittelholzer-Abyssinia flight 1934": ["ET", "ER", "DJ", "SD", "EG", "GR", "IT", "LY", "YE", "SO"],
+    "Category:ETH-BIB Mittelholzer-Lake Chad flight 1930-1931": ["DZ", "TN", "MA", "LY", "NE", "TD", "NG", "CM", "ML", "ES", "FR", "IT"],
+    "Category:ETH-BIB Mittelholzer-North Africa flight 1932": ["MA", "DZ", "TN", "LY", "EG", "ES", "FR", "IT"],
+    "Category:ETH-BIB Mittelholzer-Kilimanjaro flight 1929-1930": ["TZ", "KE", "UG", "SD", "EG", "ET", "IT", "MT", "GR"],
+    "Category:ETH-BIB Mittelholzer-Persia flight 1924-1925": ["IR", "IQ", "TR", "SY", "LB", "EG", "GR", "IT", "DE", "AT"],
+    "Category:Aerial photographs of Iran by Walter Mittelholzer": ["IR"],
+    "Category:ETH-BIB Mittelholzer-Mediterranean flight 1928": ["IT", "GR", "EG", "TN", "DZ", "MA", "ES", "FR", "MT", "TR", "LY"],
+    "Category:ETH-BIB Mittelholzer-Spitsbergen flight 1923": ["SJ", "NO"],
+    "Category:ETH-BIB Mittelholzer-Various flights abroad": [
+        "DE", "AT", "FR", "IT", "ES", "PT", "GB", "NL", "BE", "DK", "SE", "NO",
+        "GR", "EG", "TN", "DZ", "MA", "LY", "TR", "SY", "IQ", "IR", "SD", "KE",
+        "TZ", "ZA", "PL", "CZ", "HU", "HR", "SI", "RO", "SK", "CY", "BA",
+    ],
+}
+_MITT_CC_NAMES = {
+    "ET": "Ethiopia", "ER": "Eritrea", "DJ": "Djibouti", "SD": "Sudan", "EG": "Egypt",
+    "GR": "Greece", "IT": "Italy", "LY": "Libya", "YE": "Yemen", "SO": "Somalia",
+    "DZ": "Algeria", "TN": "Tunisia", "MA": "Morocco", "NE": "Niger", "TD": "Chad",
+    "NG": "Nigeria", "CM": "Cameroon", "ML": "Mali", "ES": "Spain", "FR": "France",
+    "TZ": "Tanzania", "KE": "Kenya", "UG": "Uganda", "MT": "Malta", "IR": "Iran",
+    "IQ": "Iraq", "TR": "Turkey", "SY": "Syria", "LB": "Lebanon", "DE": "Germany",
+    "AT": "Austria", "SJ": "Svalbard", "NO": "Norway", "PT": "Portugal", "GB": "United Kingdom",
+    "NL": "Netherlands", "BE": "Belgium", "DK": "Denmark", "SE": "Sweden", "ZA": "South Africa",
+    "PL": "Poland", "CZ": "Czechia", "HU": "Hungary", "HR": "Croatia", "SI": "Slovenia",
+    "RO": "Romania", "SK": "Slovakia", "CY": "Cyprus", "BA": "Bosnia & Herzegovina",
+}
+_MITT_EXONYMS = {
+    ("mont blanc", "FR"): (45.8326, 6.8652, "Mont Blanc"),
+    ("brenta", "IT"): (46.1786, 10.9000, "Brenta Dolomites"),
+    ("banja luka", "BA"): (44.7722, 17.1910, "Banja Luka"),
+    ("aetna", "IT"): (37.7510, 14.9934, "Mount Etna"),
+    ("etna", "IT"): (37.7510, 14.9934, "Mount Etna"),
+    ("vesuv", "IT"): (40.8210, 14.4260, "Mount Vesuvius"),
+    ("kilimandscharo", "TZ"): (-3.0674, 37.3556, "Mount Kilimanjaro"),
+    ("kilimanjaro", "TZ"): (-3.0674, 37.3556, "Mount Kilimanjaro"),
+    ("mount kenya", "KE"): (-0.1521, 37.3084, "Mount Kenya"),
+    ("kenia", "KE"): (-0.1521, 37.3084, "Mount Kenya"),
+    ("teheran", "IR"): (35.6892, 51.3890, "Tehran"),
+    ("buschehr", "IR"): (28.9234, 50.8203, "Bushehr"),
+    ("schiras", "IR"): (29.5918, 52.5837, "Shiraz"),
+    ("schiraz", "IR"): (29.5918, 52.5837, "Shiraz"),
+    ("isfahan", "IR"): (32.6546, 51.6680, "Isfahan"),
+    ("persepolis", "IR"): (29.9352, 52.8916, "Persepolis"),
+    ("tabris", "IR"): (38.0962, 46.2738, "Tabriz"),
+    ("bagdad", "IQ"): (33.3152, 44.3661, "Baghdad"),
+    ("addis abeba", "ET"): (9.0054, 38.7636, "Addis Ababa"),
+    ("dire dawa", "ET"): (9.5931, 41.8661, "Dire Dawa"),
+    ("assuan", "EG"): (24.0889, 32.8998, "Aswan"),
+    ("luksor", "EG"): (25.6872, 32.6396, "Luxor"),
+    ("philae", "EG"): (24.0252, 32.8842, "Philae"),
+    ("gizeh", "EG"): (29.9792, 31.1342, "Giza"),
+    ("kairo", "EG"): (30.0444, 31.2357, "Cairo"),
+    ("colomb bechar", "DZ"): (31.6167, -2.2167, "Béchar (Colomb-Béchar)"),
+    ("beni abbes", "DZ"): (30.1333, -2.1667, "Béni Abbès"),
+    ("hoggar", "DZ"): (23.2892, 5.5333, "Hoggar Mountains"),
+    ("toggurt", "DZ"): (33.1053, 6.0580, "Touggourt"),
+    ("tuggurt", "DZ"): (33.1053, 6.0580, "Touggourt"),
+    ("algier", "DZ"): (36.7538, 3.0588, "Algiers"),
+    ("fort lamy", "TD"): (12.1348, 15.0557, "N'Djamena (Fort-Lamy)"),
+    ("tschadsee", "TD"): (13.0, 14.0, "Lake Chad"),
+    ("kap juby", "MA"): (27.9392, -12.9260, "Tarfaya (Cape Juby)"),
+    ("cabo juby", "MA"): (27.9392, -12.9260, "Tarfaya (Cape Juby)"),
+    ("marrakesch", "MA"): (31.6295, -7.9811, "Marrakech"),
+    ("tripolis", "LY"): (32.8872, 13.1913, "Tripoli"),
+    ("ny alesund", "SJ"): (78.925, 11.93, "Ny-Ålesund"),
+    ("kongsfjord", "SJ"): (78.96, 11.95, "Kongsfjorden"),
+    ("spitzbergen", "SJ"): (78.22, 15.65, "Spitsbergen"),
+    ("longyearbyen", "SJ"): (78.2232, 15.6267, "Longyearbyen"),
+}
+_MITT_STOP = {
+    "alpen", "alps", "brenta", "luka", "koma", "nina", "sara", "baba", "mara", "para", "gala",
+    "casa", "mora", "tala", "pala", "land", "wald", "heim", "wert", "berg", "burg", "feld",
+    "bach", "born", "dorn", "horn", "kamm", "kopf", "ried", "sand", "stein", "thal", "salz",
+    "der", "die", "das", "und", "von", "aus", "bei", "mit", "fur", "auf", "zum", "zur", "uber",
+    "nach", "vor", "ein", "eine", "dem", "den", "des", "nord", "sud", "ost", "west", "hohe",
+    "blick", "flug", "flugzeug", "ansicht", "teil", "stadt", "fluss", "meer", "insel", "kuste",
+    "dorf", "hafen", "strasse", "platz", "kirche", "tempel", "palast", "ruine", "ruinen",
+    "wuste", "gebirge", "gletscher", "schnee", "wolken", "nacht", "morgen", "abend", "seite",
+    "oben", "unten", "links", "rechts", "mitte", "gross", "klein", "hoch", "tief", "weite",
+    "landschaft", "ausblick", "einfahrt", "ausfahrt", "flughafen", "flugplatz", "bahnhof",
+    "brucke", "kanal", "damm", "fels", "felsen", "gruppe", "mann", "frau", "kinder", "kind",
+    "menschen", "leute", "reiter", "kamel", "kamele", "esel", "pferd", "auto", "schiff", "boot",
+    "bahn", "luft", "bild", "aufnahme", "foto", "nordosten", "nordwesten", "sudosten", "sudwesten",
+    "osten", "westen", "norden", "suden", "zentrum", "umgebung", "gegend", "region", "eingeborene",
+    "araber", "beduinen", "bauern", "fischer", "markt", "basar", "moschee", "grab", "turm",
+    "mauer", "haus", "hauser", "hutten", "zelt", "zelte", "lager", "wasser", "palmen", "baum",
+    "baume", "garten", "park", "hotel", "schule", "spital", "fabrik", "mine", "quelle", "pass",
+    "gipfel", "krater", "vulkan", "rinder", "ziegen", "schafe", "herde", "tier", "tiere",
+    "vogel", "fisch", "hund", "wagen", "allee", "route", "tour", "reise", "expedition", "mission",
+    "start", "landung", "abflug", "ankunft", "pause", "rast", "essen", "arbeit", "fest", "feier",
+    "grat", "joch", "spitz", "spitze", "stock", "massiv", "kette", "ebene", "becken", "bucht",
+    "golf", "riff", "duene", "dunen", "dune", "oase", "palme", "brunnen", "teich", "weiher",
+    "sumpf", "moor", "steppe", "savanne", "urwald", "busch", "dornen", "gras", "korn", "wein",
+    "obst", "acker", "wiese", "weide", "stall", "scheune", "muhle", "werk", "grube", "bruch",
+    "loch", "hohle", "schlucht", "klamm", "graben", "wall", "deich", "wehr", "steg", "pfad",
+    "gasse", "saal", "halle", "hutte", "schloss", "feste", "fort", "kuppel", "bogen", "saule",
+    "wand", "dach", "zaun", "gitter", "fenster", "balkon", "treppe", "bank", "tisch", "stuhl",
+    "ofen", "herd", "kreuz", "statue", "denkmal", "graber", "friedhof", "kapelle", "kloster",
+    "minarett", "pagode", "pyramide", "sphinx", "obelisk", "bazar", "laden", "kiosk", "cafe",
+    "villa", "kakteen", "agaven", "zypressen", "oliven", "pinien", "cedern", "zedern", "eichen",
+    "tannen", "buchen", "birken", "weiden", "dromedar", "maultier", "pferde", "ochse", "ochsen",
+    "kuhe", "stier", "kalb", "schaf", "ziege", "schwein", "katze", "affe", "affen", "lowe",
+    "lowen", "tiger", "elefant", "nashorn", "nilpferd", "giraffe", "zebra", "antilope", "gazelle",
+    "strauss", "adler", "geier", "storch", "reiher", "pelikan", "flamingo", "ente", "gans",
+    "huhn", "taube", "falke", "schlange", "krokodil", "boote", "barke", "kahn", "segler",
+    "dampfer", "schiffe", "frachter", "tanker", "yacht", "fahre", "floss", "kutsche", "karren",
+    "fahrrad", "motorrad", "tram", "doppeldecker", "eindecker", "propeller", "motor", "flugel",
+    "rumpf", "fahrwerk", "pilot", "piloten", "passagier", "mechaniker", "crew", "mannschaft",
+    "soldat", "soldaten", "offizier", "polizist", "wache", "wachter", "priester", "monch", "imam",
+    "derwisch", "rabbi", "scheich", "sultan", "konig", "kaiser", "prinz", "furst", "graf",
+    "baron", "ritter", "burger", "bauer", "hirte", "jager", "schmied", "weber", "topfer",
+    "maurer", "maler", "fotograf", "lehrer", "schuler", "arzt", "krank", "bettler", "kaufmann",
+    "handler", "trager", "diener", "wirt", "gast", "tanz", "tanzer", "musik", "musiker",
+    "trommel", "flote", "laute", "harfe", "glocke", "fahne", "flagge", "wappen", "schild",
+    "plakat", "buch", "brief", "karte", "plan", "film", "kino", "theater", "zirkus", "sport",
+    "spiel", "fussball", "tennis", "jagd", "rennen", "kampf", "krieg", "armee", "truppe",
+    "kanone", "gewehr", "pistole", "messer", "schwert", "speer", "pfeil", "helm", "uniform",
+    "kleid", "mantel", "mutze", "turban", "schleier", "tuch", "schuh", "stiefel", "schmuck",
+    "ring", "armband", "perle", "gold", "silber", "kupfer", "bronze", "eisen", "stahl", "holz",
+    "marmor", "granit", "kalk", "lehm", "ziegel", "beton", "glas", "papier", "stoff", "wolle",
+    "seide", "leinen", "leder", "fell", "pelz", "knochen", "korb", "topf", "krug", "vase",
+    "schale", "teller", "becher", "flasche", "fass", "sack", "kiste", "waren", "ware", "last",
+    "fracht", "post", "zeitung", "geld", "brot", "fleisch", "gemuse", "reis", "mehl", "zucker",
+    "bier", "kaffee", "tabak", "feuer", "rauch", "dampf", "staub", "nebel", "regen", "hagel",
+    "blitz", "donner", "sturm", "wind", "wolke", "sonne", "mond", "stern", "sterne", "himmel",
+    "erde", "licht", "schatten", "farbe", "farben", "glanz", "spiegel", "erste", "zweite",
+    "dritte", "letzte", "ganze", "viele", "einige", "kleine", "grosse", "alte", "neue", "lange",
+    "kurze", "schone", "starke", "wilde", "tote", "graue", "blaue", "rote", "grune", "weisse",
+    "gelbe", "braune", "schwarze", "hell", "dunkel", "warm", "kalt", "lang", "kurz", "breit",
+    "schmal", "frei", "voll", "leer", "eine", "einen", "einer", "einem", "eines", "alle",
+    "auch", "noch", "schon", "sehr", "aber", "oder", "wenn", "weil", "dass", "wird", "sind",
+    "kann", "unter", "neben", "hinter", "vorne", "hinten", "innen", "aussen", "wie", "bis",
+}
+
+
+def build_mittelholzer(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[259/259] Building ETH-Bibliothek Zürich — Walter Mittelholzer Flights (1923–1934)...", flush=True)
+    cache_file = (raw_cache / "mittelholzer_commons.jsonl") if raw_cache else None
+    recs = _fetch_commons_cat_list(_MITT_CATS, cache_file, "mittelholzer")
+    all_cc = set(c for v in _MITT_FLIGHT_CCS.values() for c in v)
+    gn_idx = _load_geonames_cities500(raw_cache, all_cc)
+
+    by_tok = defaultdict(list)
+    for (k, cc), val in gn_idx.items():
+        if cc in all_cc and len(k) >= 4:
+            by_tok[k].append((cc, val))
+    for (k, cc), val in _MITT_EXONYMS.items():
+        by_tok[k].append((cc, (val[0], val[1], val[2], 10**9)))
+
+    buckets = defaultdict(list)
+    seen = set()
+    allowed_mimes = {"image/tiff", "image/jpeg", "image/png"}
+    for r in recs:
+        pid = str(r.get("pageid") or "").strip()
+        if not pid or pid in seen:
+            continue
+        mime = str(r.get("mime") or "").lower()
+        if mime not in allowed_mimes:
+            continue
+        w, h = int(r.get("w") or 0), int(r.get("h") or 0)
+        if w < 500 or h < 300:
+            continue
+        lic = clean_str(str(r.get("lic") or ""), max_len=40)
+        if not _WEHRLI_OPEN_LIC_RE.search(lic):
+            continue
+        raw_url = str(r.get("url") or "").split("?", 1)[0]
+        if not raw_url.startswith(WM_ORIG_PREFIX):
+            continue
+
+        raw_title = str(r.get("title") or "")
+        if raw_title.startswith("File:"):
+            raw_title = raw_title[5:]
+        clean_t = _WM_EXT_RE.sub("", raw_title).replace("_", " ").strip()
+        clean_t = re.sub(r"^ETH-BIB-", "", clean_t)
+        lbs_m = re.search(r"-(LBS\s+[A-Z0-9-]+)\s*$", clean_t)
+        lbs_id = lbs_m.group(1) if lbs_m else ""
+        t_nolbs = re.sub(r"-LBS\s+[A-Z0-9-]+.*$", "", clean_t).strip()
+        subj = re.sub(
+            r"-(Abessinienflug|Tschadseeflug|Nordafrikaflug|Kilimanjaroflug|Persienflug|Mittelmeerflug|Spitzbergenflug|Weitere).*$",
+            "", t_nolbs, flags=re.I,
+        ).strip(" ,;:-")
+        if not subj or _WEHRLI_NON_PHOTO_RE.search(subj):
+            continue
+        # Drop ambiguous multi-city route descriptions ("Alpen zwischen Zürich und Wien")
+        if re.search(r"\bzwischen\b", subj, re.I):
+            continue
+
+        allowed_set = set(_MITT_FLIGHT_CCS.get(r.get("cat") or "", []))
+        words = _norm_place_token(subj).split()
+        best = None
+        for n in (3, 2, 1):
+            for i in range(len(words) - n + 1):
+                g = " ".join(words[i:i + n])
+                if len(g) < 4 or (n == 1 and g in _MITT_STOP):
+                    continue
+                hits = [h for h in by_tok.get(g, []) if h[0] in allowed_set and (n >= 2 or h[1][3] >= 10000)]
+                if not hits:
+                    continue
+                cc_b, val_b = max(hits, key=lambda x: x[1][3])
+                cand = ((n, val_b[3]), cc_b, val_b)
+                if best is None or cand[0] > best[0]:
+                    best = cand
+            if best and best[0][0] >= 2:
+                break
+        if not best:
+            continue
+        _, found_cc, (lat, lng, place, _pop) = best
+        cname = _MITT_CC_NAMES.get(found_cc, found_cc)
+
+        dt_raw = re.sub(r"<[^>]+>", " ", str(r.get("dt") or ""))
+        dt_raw = re.sub(r"date\s+QS:.*$", "", dt_raw, flags=re.I).strip()
+        yr = extract_year(dt_raw) or extract_year_from_title(t_nolbs)
+        if yr and (yr < 1915 or yr > 1940):
+            continue
+        yr_lbl = str(yr) if yr else (clean_str(dt_raw, max_len=24) or "1923–1934")
+
+        rel = raw_url[len(WM_ORIG_PREFIX):]
+        parts = rel.split("/", 2)
+        if len(parts) != 3 or "|" in parts[2]:
+            continue
+        if mime == "image/tiff":
+            img_key, rule_key = rel, "tif"
+        elif len(parts[2]) > 155 and rel.lower().endswith((".jpg", ".jpeg")):
+            img_key, rule_key = rel, "long"
+        else:
+            img_key, rule_key = f"{parts[0]}/{parts[1]}|{parts[2]}", "default"
+
+        notes_parts = [f"{place}, {cname}" if place and place.lower() != cname.lower() else cname]
+        if r.get("cname"):
+            notes_parts.append(r["cname"])
+        if lbs_id:
+            notes_parts.append(lbs_id)
+        notes_parts.append(f"Walter Mittelholzer · ETH-Bibliothek Zürich ({lic})")
+        notes = clean_str(" · ".join(notes_parts), max_len=300)
+
+        seen.add(pid)
+        buckets[(lat, lng)].append([pid, clean_str(subj, max_len=150), yr_lbl, yr, notes, w, h, img_key, rule_key])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "mittelholzer",
+        "title": "ETH-Bibliothek Zürich — Walter Mittelholzer Expeditions & Flights (1923–1934)",
+        "shortTitle": "Walter Mittelholzer Flights (ETH-Bibliothek)",
+        "badge": "WMZ",
+        "city": "Ethiopia, Iran, Algeria, Morocco, Egypt, Nigeria, Kenya, Arctic & Europe",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Walter_Mittelholzer",
+        "publisher": "ETH-Bibliothek Zürich, Bildarchiv (Walter Mittelholzer Collection via Wikimedia Commons)",
+        "rights": (
+            "Public Domain and CC BY-SA 4.0 pioneer aviation and expedition photographs (1923–1934) by Swiss pilot "
+            "and photographer Walter Mittelholzer (1894–1937), held by ETH-Bibliothek Zürich (international flights, "
+            "non-overlapping with Swiss sMapshot aerials). City-level locations geocoded via GeoNames cities500 (CC BY 4.0)."
+        ),
+        "center": [24.0, 14.0],
+        "zoom": 3,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": len(recs),
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": WM_URL_RULES,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -35321,6 +36057,9 @@ BUILDERS = {
     "uscchs": build_uscchs,
     "leowehrli": build_leowehrli,
     "timeatlaspostcards": build_timeatlaspostcards,
+    "lyongadagne": build_lyongadagne,
+    "schwarzenbach": build_schwarzenbach,
+    "mittelholzer": build_mittelholzer,
 }
 
 

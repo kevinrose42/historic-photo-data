@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-23T16:06:00Z",
+  "updatedAt": "2026-12-24T15:41:00Z",
   "entries": [
     {
       "date": "2026-12-01",
@@ -3029,6 +3029,40 @@
       "url": "https://api.europeana.eu/",
       "status": "rejected",
       "reason": "MUO Zagreb standalone already covered inside europeana shards (1,460 overlapping items); NLI Israel Europeana collapses 548/600 onto (31.0,35.0) centroid; Museum of Ethnography/World Culture Europeana lat<=35 collapse onto 9-10 country centroids; ELIA/MIET direct has heavy island/city centroid collapse (landmark-level postcards instead added via EPFL TimeAtlas); Ekurhuleni SA starts at 2002 (post-2000); api.cityofkingston.ca returned HTTP 503; DigitalNZ Clutha mixes 2013-2021 modern photos; GeoSampa 1940/1954 WFS grids hold 98/103 frames & Zenodo 10580163 serves ~2.8MB unthumbnailed JPEGs; Tijuana Postcards_FullRes (272) lacks image URLs, Annapolis Postcards (321) below 500, Whatcom uses Dropbox links; EPFL prefix 2021651 serves .ico stubs & 1190/ duplicates romaniapostcards."
+    },
+    {
+      "date": "2026-12-24",
+      "slug": "lyongadagne",
+      "name": "Musée Gadagne (Ville de Lyon) — Vintage Postcards of Lyon (1900s–1930s)",
+      "url": "https://www.data.gouv.fr/datasets/cartes-postales-du-musee-gadagne-de-la-ville-de-lyon/",
+      "status": "added",
+      "count": 753,
+      "reason": "Licence Ouverte / Etalab v2.0 vintage picture postcards of Lyon from Musée Gadagne via data.grandlyon.com WFS GeoJSON across 708 unique street-level coordinates; 24/24 (100.0%) live HTTPS JPEGs verified HTTP 200 in headless Chromium and visually inspected."
+    },
+    {
+      "date": "2026-12-24",
+      "slug": "schwarzenbach",
+      "name": "Swiss National Library (CH-NB) — Annemarie Schwarzenbach Global Archive (1933–1942)",
+      "url": "https://commons.wikimedia.org/wiki/Category:Photographs_by_Annemarie_Schwarzenbach",
+      "status": "added",
+      "count": 1991,
+      "reason": "100% Public Domain documentary photographs (1933–1942) by Annemarie Schwarzenbach held by the Swiss National Library (SLA-Schwarzenbach) across 162 GeoNames cities500 locations in Afghanistan, Iran, DR Congo, India, Iraq, Syria, Turkey, Portugal, Poland, Baltics, US & Europe; 24/24 (100.0%) live thumb.wikimedia.org images verified HTTP 200 in headless Chromium."
+    },
+    {
+      "date": "2026-12-24",
+      "slug": "mittelholzer",
+      "name": "ETH-Bibliothek Zürich — Walter Mittelholzer Expeditions & Flights (1923–1934)",
+      "url": "https://commons.wikimedia.org/wiki/Category:Walter_Mittelholzer",
+      "status": "added",
+      "count": 1967,
+      "reason": "Public Domain (and 1 CC BY-SA 4.0) pioneer aviation & expedition photographs (1923–1934) by Walter Mittelholzer across 255 GeoNames cities500 locations in Ethiopia, Iran, Algeria, Morocco, Egypt, Nigeria, Kenya, Sudan, Arctic & Europe (Swiss inland flights excluded; 0 LBS_MH02 overlap with smapshot; ambiguous \"zwischen\" route titles dropped); 24/24 (100.0%) live thumb.wikimedia.org images verified HTTP 200 in headless Chromium."
+    },
+    {
+      "date": "2026-12-24",
+      "name": "Turn 38 Rejected Leads (MPP memoire_mpp.csv, Marseille 205Fi/87Fi/89Fi, Givors, Côtes d'Armor, Webumenia, Barcelona OpenData, AGOL small tours, GLAMHACK26 swisstopo)",
+      "url": "https://www.data.gouv.fr/datasets/memoire-fonds-photographiques-de-la-mpp/",
+      "status": "rejected",
+      "reason": "memoire_mpp.csv has 13,114/21,053 restricted rights and open-licensed rows are predominantly modern 2011–2025 photos (fails Gates 1 & 3); Marseille 205Fi/87Fi/89Fi totals only 271 geolocated photos across 87 unique coordinates (fails Gate 2); Givors WFS has only 50 features; Côtes d'Armor postcard inventory lacks coordinates & image URLs; GLAMHACK26 swisstopo has only 280 geolocated photos; AGOL Map Tours (Balboa 70, Orlando 28, Old_Photos_HK 150, Annapolis 321, Thonon 230, FOTO_1980 41, Marti 19/7) fall below Gate 2 minimum."
     }
   ]
 }
