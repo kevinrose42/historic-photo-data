@@ -35801,6 +35801,1038 @@ def build_mittelholzer(out_dir: Path, raw_cache: Path | None) -> dict:
     return write_archive(out_dir, payload)
 
 
+# ---------------------------------------------------------------------------
+# Shared helper: Polish-safe transliteration & two-stage Commons fetcher
+# ---------------------------------------------------------------------------
+_EXTRA_TRANSLIT = str.maketrans("łŁđĐøØß", "lLdDoOs")
+
+
+def _norm_pl_token(s: str) -> str:
+    import unicodedata as _ud
+    s = s.translate(_EXTRA_TRANSLIT)
+    s = _ud.normalize("NFKD", s).encode("ascii", "ignore").decode("ascii").lower()
+    return re.sub(r"[^a-z0-9]+", " ", s).strip()
+
+
+def _load_geonames_cities500_translit(raw_cache: Path | None, wanted_cc: set[str], min_pop: int = 500) -> dict:
+    """Load GeoNames cities500 indexed by _norm_pl_token (preserving ł->l, ø->o, etc.)."""
+    import zipfile as _zf
+    candidates = []
+    if raw_cache:
+        candidates.append(raw_cache / "cities500.zip")
+    candidates.append(Path("/tmp/cities500.zip"))
+    zip_path = next((p for p in candidates if p.exists() and p.stat().st_size > 1_000_000), None)
+    if zip_path is None:
+        zip_path = candidates[0]
+        zip_path.parent.mkdir(parents=True, exist_ok=True)
+        print("  Downloading GeoNames cities500.zip (CC BY 4.0)...", flush=True)
+        req = urllib.request.Request(
+            "https://download.geonames.org/export/dump/cities500.zip",
+            headers={"User-Agent": APP_USER_AGENT},
+        )
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            zip_path.write_bytes(resp.read())
+
+    idx: dict[tuple[str, str], tuple[float, float, str, int]] = {}
+    with _zf.ZipFile(zip_path) as zf:
+        with zf.open("cities500.txt") as fh:
+            for raw in fh:
+                cols = raw.decode("utf-8", errors="ignore").rstrip("\n").split("\t")
+                if len(cols) < 15:
+                    continue
+                cc = cols[8]
+                if cc not in wanted_cc:
+                    continue
+                try:
+                    pop = int(cols[14] or 0)
+                    lat, lng = float(cols[4]), float(cols[5])
+                except ValueError:
+                    continue
+                if pop < min_pop:
+                    continue
+                disp = cols[1]
+                for nm in [cols[1], cols[2]] + (cols[3].split(",") if cols[3] else []):
+                    k = _norm_pl_token(nm)
+                    if len(k) < 4:
+                        continue
+                    prev = idx.get((k, cc))
+                    if prev is None or pop > prev[3]:
+                        idx[(k, cc)] = (round(lat, 5), round(lng, 5), disp, pop)
+    return idx
+
+
+def _fetch_commons_matched_titles(
+    cats: list[tuple[str, str, str]],
+    title_match_fn,
+    cache_file: Path | None,
+    label: str,
+    exclude_cats: set[str] | None = None,
+) -> list[dict]:
+    """Two-stage Commons harvester: paginate titles (500/req), pre-filter, then fetch imageinfo (50/req)."""
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        return [json.loads(line) for line in cache_file.read_text(encoding="utf-8").splitlines() if line.strip()]
+
+    def api(params: dict) -> dict:
+        params = {**params, "format": "json"}
+        encoded = urllib.parse.urlencode(params)
+        use_post = len(encoded) > 3500
+        last_err = None
+        for attempt in range(5):
+            try:
+                if use_post:
+                    req = urllib.request.Request(
+                        COMMONS_API_URL,
+                        data=encoded.encode("utf-8"),
+                        headers={
+                            "User-Agent": APP_USER_AGENT,
+                            "Accept": "application/json",
+                            "Content-Type": "application/x-www-form-urlencoded",
+                        },
+                    )
+                else:
+                    req = urllib.request.Request(
+                        f"{COMMONS_API_URL}?{encoded}",
+                        headers={"User-Agent": APP_USER_AGENT, "Accept": "application/json"},
+                    )
+                with urllib.request.urlopen(req, timeout=30) as resp:
+                    return json.loads(resp.read().decode("utf-8", errors="replace"))
+            except Exception as exc:
+                last_err = exc
+                time.sleep(2.0 * (attempt + 1))
+        raise RuntimeError(f"Commons API failed for {label}: {last_err}")
+
+    excluded_titles: set[str] = set()
+    for exc_cat in (exclude_cats or set()):
+        cmcontinue = None
+        while True:
+            p = {"action": "query", "list": "categorymembers", "cmtitle": exc_cat, "cmtype": "file", "cmlimit": "500"}
+            if cmcontinue:
+                p["cmcontinue"] = cmcontinue
+            d = api(p)
+            excluded_titles.update(m["title"] for m in d.get("query", {}).get("categorymembers", []))
+            cmcontinue = d.get("continue", {}).get("cmcontinue")
+            if not cmcontinue:
+                break
+            time.sleep(0.05)
+
+    matched_items: list[tuple[str, str, str]] = []
+    seen_title: set[str] = set()
+    total_scanned = 0
+    for cat, cc, cname in cats:
+        cmcontinue = None
+        cat_count = 0
+        while True:
+            p = {"action": "query", "list": "categorymembers", "cmtitle": cat, "cmtype": "file", "cmlimit": "500"}
+            if cmcontinue:
+                p["cmcontinue"] = cmcontinue
+            d = api(p)
+            batch = d.get("query", {}).get("categorymembers", [])
+            cat_count += len(batch)
+            for m in batch:
+                title = m["title"]
+                if title in seen_title or title in excluded_titles:
+                    continue
+                if title_match_fn(title, cc):
+                    seen_title.add(title)
+                    matched_items.append((title, cc, cname))
+            cmcontinue = d.get("continue", {}).get("cmcontinue")
+            if not cmcontinue:
+                break
+            time.sleep(0.05)
+        total_scanned += cat_count
+        print(f"  [{label}] {cat}: {cat_count:,} files scanned", flush=True)
+
+    print(f"  [{label}] Pre-matched {len(matched_items):,} candidate titles of {total_scanned:,} scanned; fetching imageinfo...", flush=True)
+    title_meta = {t: (cc, cname) for t, cc, cname in matched_items}
+    titles_only = [t for t, _, _ in matched_items]
+    rows: list[dict] = []
+    seen_pid: set[str] = set()
+    for i in range(0, len(titles_only), 50):
+        chunk = titles_only[i:i + 50]
+        d = api({
+            "action": "query",
+            "titles": "|".join(chunk),
+            "prop": "imageinfo|coordinates",
+            "iiprop": "url|size|mime|extmetadata",
+            "iiextmetadatafilter": "DateTimeOriginal|LicenseShortName|ImageDescription|Artist",
+        })
+        for pg in (d.get("query", {}).get("pages") or {}).values():
+            pid = str(pg.get("pageid") or "")
+            if not pid or pid in seen_pid or pg.get("missing") is not None:
+                continue
+            ii = (pg.get("imageinfo") or [{}])[0]
+            em = ii.get("extmetadata") or {}
+            co = (pg.get("coordinates") or [None])[0]
+            t = pg.get("title", "")
+            cc, cname = title_meta.get(t, ("", ""))
+            seen_pid.add(pid)
+            rows.append({
+                "pageid": pid,
+                "title": t,
+                "cc": cc,
+                "cname": cname,
+                "w": ii.get("width", 0),
+                "h": ii.get("height", 0),
+                "mime": ii.get("mime", ""),
+                "url": ii.get("url", ""),
+                "lat": co.get("lat") if co else None,
+                "lng": co.get("lon") if co else None,
+                "dt": re.sub(r"<[^>]+>", "", str(em.get("DateTimeOriginal", {}).get("value", ""))).strip(),
+                "lic": re.sub(r"<[^>]+>", "", str(em.get("LicenseShortName", {}).get("value", ""))).strip(),
+                "desc": re.sub(r"<[^>]+>", " ", str(em.get("ImageDescription", {}).get("value", ""))).replace("\n", " ").strip()[:300],
+                "artist": re.sub(r"<[^>]+>", " ", str(em.get("Artist", {}).get("value", ""))).replace("\n", " ").strip()[:120],
+            })
+        if (i // 50) % 25 == 24 or i + 50 >= len(titles_only):
+            print(f"    [{label}] fetched {min(i + 50, len(titles_only)):,}/{len(titles_only):,} ({len(rows):,} records)", flush=True)
+        time.sleep(0.06)
+
+    if cache_file:
+        cache_file.parent.mkdir(parents=True, exist_ok=True)
+        cache_file.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in rows), encoding="utf-8")
+    return rows
+
+
+def _pack_wm_img_key(raw_url: str, mime: str) -> tuple[str, str] | None:
+    rel = raw_url[len(WM_ORIG_PREFIX):]
+    parts = rel.split("/", 2)
+    if len(parts) != 3 or "|" in parts[2]:
+        return None
+    if mime == "image/tiff":
+        return rel, "tif"
+    if len(parts[2]) > 155 and rel.lower().endswith((".jpg", ".jpeg")):
+        return rel, "long"
+    return f"{parts[0]}/{parts[1]}|{parts[2]}", "default"
+
+
+def _load_existing_pageids(out_dir: Path, slugs: list[str]) -> set[str]:
+    pids: set[str] = set()
+    for sl in slugs:
+        fp = out_dir / f"{sl}.json"
+        if not fp.exists():
+            continue
+        try:
+            d = json.loads(fp.read_text(encoding="utf-8"))
+            for loc in d.get("locations") or []:
+                for p in loc[2]:
+                    pids.add(str(p[0]))
+        except Exception:
+            pass
+    return pids
+
+
+# ---------------------------------------------------------------------------
+# 260. KITLV / Leiden University Libraries — SE Asia, India & Caribbean
+# ---------------------------------------------------------------------------
+_KITLV_CCS = {
+    "ID": "Indonesia", "SG": "Singapore", "MY": "Malaysia", "PH": "Philippines",
+    "SR": "Suriname", "CW": "Curaçao", "AW": "Aruba", "JP": "Japan",
+    "CN": "China", "IN": "India", "LK": "Sri Lanka", "MM": "Myanmar",
+    "TH": "Thailand", "VN": "Vietnam", "KH": "Cambodia", "TL": "Timor-Leste",
+    "BN": "Brunei", "GY": "Guyana", "TT": "Trinidad & Tobago", "BB": "Barbados",
+    "JM": "Jamaica", "HT": "Haiti", "CU": "Cuba", "TW": "Taiwan", "HK": "Hong Kong",
+}
+_KITLV_EXONYMS = {
+    "batavia": (-6.1754, 106.8272, "Jakarta", "ID"),
+    "weltevreden": (-6.1754, 106.8272, "Jakarta", "ID"),
+    "meester cornelis": (-6.2248, 106.8661, "Jakarta", "ID"),
+    "tandjong priok": (-6.1045, 106.8803, "Jakarta", "ID"),
+    "buitenzorg": (-6.5971, 106.8060, "Bogor", "ID"),
+    "soerabaya": (-7.2575, 112.7521, "Surabaya", "ID"),
+    "soerabaja": (-7.2575, 112.7521, "Surabaya", "ID"),
+    "djokjakarta": (-7.7956, 110.3695, "Yogyakarta", "ID"),
+    "jogjakarta": (-7.7956, 110.3695, "Yogyakarta", "ID"),
+    "soerakarta": (-7.5755, 110.8243, "Surakarta", "ID"),
+    "bandoeng": (-6.9175, 107.6191, "Bandung", "ID"),
+    "cheribon": (-6.7320, 108.5523, "Cirebon", "ID"),
+    "borobudur": (-7.6079, 110.2038, "Borobudur", "ID"),
+    "prambanan": (-7.7520, 110.4915, "Prambanan", "ID"),
+    "macassar": (-5.1477, 119.4327, "Makassar", "ID"),
+    "koetaradja": (5.5483, 95.3238, "Banda Aceh", "ID"),
+    "bandjermasin": (-3.3194, 114.5908, "Banjarmasin", "ID"),
+    "menado": (1.4748, 124.8421, "Manado", "ID"),
+    "amboina": (-3.6954, 128.1814, "Ambon", "ID"),
+    "koepang": (-10.1772, 123.6070, "Kupang", "ID"),
+    "singaraja": (-8.1120, 115.0882, "Singaraja", "ID"),
+    "boeleleng": (-8.1120, 115.0882, "Singaraja", "ID"),
+    "buleleng": (-8.1120, 115.0882, "Singaraja", "ID"),
+    "fort de kock": (-0.3056, 100.3692, "Bukittinggi", "ID"),
+    "malacca": (2.1896, 102.2501, "Malacca", "MY"),
+    "penang": (5.4141, 100.3288, "George Town", "MY"),
+    "poona": (18.5204, 73.8567, "Pune", "IN"),
+    "bombay": (19.0760, 72.8777, "Mumbai", "IN"),
+    "calcutta": (22.5726, 88.3639, "Kolkata", "IN"),
+    "madras": (13.0827, 80.2707, "Chennai", "IN"),
+    "benares": (25.3176, 82.9739, "Varanasi", "IN"),
+    "rangoon": (16.8409, 96.1735, "Yangon", "MM"),
+    "canton": (23.1291, 113.2644, "Guangzhou", "CN"),
+    "peking": (39.9042, 116.4074, "Beijing", "CN"),
+    "paramaribo": (5.8520, -55.2038, "Paramaribo", "SR"),
+    "willemstad": (12.1224, -68.8824, "Willemstad", "CW"),
+}
+_KITLV_SKIP = {
+    "kitlv", "circa", "between", "and", "from", "with", "near", "over", "under", "into", "after", "before",
+    "street", "road", "river", "lake", "bridge", "temple", "house", "palace", "market", "square", "garden",
+    "mountain", "mount", "hill", "port", "harbor", "station", "water", "people", "woman", "women", "man",
+    "men", "group", "view", "java", "sumatra", "borneo", "celebes", "sulawesi", "bali", "moluccas", "timor",
+    "flores", "lombok", "indonesia", "indies", "dutch", "east", "west", "north", "south", "central", "coast",
+    "island", "islands", "suriname", "surinam", "curacao", "japan", "china", "india", "ceylon", "burma",
+    "siam", "malaya", "british", "french", "studio", "atelier", "anonymous", "unknown", "portrait", "close",
+    "relief", "reliefs", "detail", "candi", "plantation", "tobacco", "rubber", "sugar", "coffee", "rice",
+    "tea", "factory", "school", "church", "mosque", "hotel", "club", "hospital", "bank", "office", "building",
+    "hall", "shop", "harbour", "landing", "beach", "bay", "strait", "valley", "forest", "jungle", "tree",
+    "trees", "palm", "field", "fields", "village", "town", "city", "native", "colonial", "royal", "sultan",
+    "radja", "raja", "princess", "prince", "family", "children", "child", "boys", "girls", "soldiers", "army",
+    "police", "military", "officer", "officers", "governor", "general", "president", "king", "queen", "wedding",
+    "funeral", "procession", "dance", "dancers", "music", "musicians", "gamelan", "wayang", "ship", "ships",
+    "boat", "boats", "steamer", "railway", "railroad", "train", "tram", "canal", "park", "avenue", "boulevard",
+    "bazaar", "chinese", "japanese", "javanese", "balinese", "malay", "european", "arab", "indian", "papuan",
+    "dayak", "batak", "toraja", "minangkabau", "aceh", "atjeh", "deli", "preanger", "priangan", "bantam",
+    "banten", "besoeki", "kediri", "madioen", "rembang", "pekalongan", "tagal", "banjoemas", "kedoe",
+    "passoeroean", "djambi", "riouw", "riau", "lampong", "banca", "banka", "billiton", "nias", "mentawai",
+    "sumba", "sumbawa", "halmahera", "ceram", "seram", "buru", "guinea", "papua", "irian", "kayan", "bahau",
+    "young", "old", "new", "high", "long", "wide", "great", "grand", "small", "large", "good", "fine",
+    "front", "back", "side", "left", "right", "main", "upper", "lower", "inner", "outer", "white", "black",
+    "blue", "green", "brown", "red", "gold", "silver", "stone", "wood", "iron", "bamboo", "bath", "baths",
+    "gate", "gates", "wall", "walls", "roof", "roofs", "door", "doors", "tower", "dome", "statue", "shrine",
+    "tomb", "grave", "camp", "fort", "castle", "well", "pool", "spring", "falls", "pass", "peak", "cape",
+    "point", "rock", "rocks", "cave", "caves", "dock", "wharf", "pier", "quay", "ferry", "mill", "kiln",
+    "mine", "farm", "dairy", "bakery", "home", "lodge", "villa", "bungalow", "cottage", "hut", "huts",
+    "cabin", "shed", "barn", "stable", "court", "prison", "jail", "post", "store", "ware", "sale", "hope",
+    "orange", "albany", "bathurst", "hamilton", "parkes", "moree", "cairns", "more", "most", "many", "some",
+    "also", "even", "just", "still", "here", "there", "very", "only", "such", "both", "same", "last", "next",
+    "singa", "banda", "bima", "solo", "tate", "kota", "desa", "kali", "rama", "sita", "bina", "daya", "loka",
+    "jaya", "pura", "mani", "rani", "devi", "kala", "pala", "mala", "tala", "nala", "sari", "pari", "mari",
+    "dari", "hari", "kiri", "ciri", "biri", "miri", "giri", "siri", "tiri", "buddha", "shiva", "siva",
+    "vishnu", "hanuman", "garuda", "barong", "rangda", "kris", "batik", "ikat", "songket", "sarong", "kebaya",
+    "kampong", "kampung", "dessa", "kraton", "keraton", "pendopo", "masjid", "gereja", "istana", "pantai",
+    "hutan", "sawah", "kebun", "pabrik", "kantor", "sekolah", "stasiun", "jembatan", "pelabuhan", "taman",
+    "alun", "pasar", "rumah", "sungai", "danau", "gunung", "pulau", "tanjung", "teluk", "selat", "jalan",
+    "jalan", "makam", "baru", "lama", "besar", "kecil", "tinggi", "putih", "hitam", "merah", "hijau", "biru",
+    "netherlands", "holland", "amsterdam", "rotterdam", "leiden", "hague", "utrecht", "london", "paris",
+    "berlin", "presumably", "probably", "possibly", "part", "half", "room", "yard", "area", "edge", "line",
+    "path", "land", "base", "name", "date", "year", "time", "near", "upon", "along", "across", "behind",
+    "between", "around", "inside", "outside", "above", "below", "through", "toward", "towards", "standing",
+    "sitting", "walking", "riding", "looking", "facing", "showing", "made", "used", "seen", "built",
+}
+_KITLV_NON_PHOTO_RE = re.compile(
+    r"\b(map|kaart|atlas|drawing|tekening|painting|schilderij|engraving|gravure|"
+    r"lithograph|lithografie|book|boek|letter|brief|document|poster|affiche|stamp|"
+    r"coin|relief|reliefs|sculpture|statue|portrait|portret|studio portrait|studio picture|"
+    r"plan|sketch|schets|diagram|manuscript)\b",
+    re.I,
+)
+
+
+def build_kitlv(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[260/262] Building KITLV / Leiden University Libraries (SE Asia, India & Caribbean)...", flush=True)
+    gn_idx = _load_geonames_cities500_translit(raw_cache, set(_KITLV_CCS.keys()), min_pop=500)
+    # Build fastest token -> best (pop, cc, lat, lng, disp) map
+    best_tok: dict[str, tuple[int, str, float, float, str]] = {}
+    for (k, cc), (lat, lng, disp, pop) in gn_idx.items():
+        prev = best_tok.get(k)
+        if prev is None or pop > prev[0]:
+            best_tok[k] = (pop, cc, lat, lng, disp)
+
+    def match_kitlv(title: str, _cc: str) -> tuple[float, float, str, str, str, str] | None:
+        s = _WM_EXT_RE.sub("", title[5:] if title.startswith("File:") else title).replace("_", " ").strip()
+        if not s.startswith("KITLV"):
+            return None
+        parts = [p.strip() for p in s.split(" - ")]
+        if len(parts) < 3:
+            return None
+        kitlv_id = parts[1].strip() if len(parts) >= 2 and re.match(r"^\d+", parts[1].strip()) else ""
+        # Strip trailing date part if it looks like a year/circa
+        if len(parts) >= 4 and re.search(r"\b(1[89]\d{2}|20\d{2}|circa|between|undated|unknown)\b", parts[-1], re.I):
+            subj = parts[-2]
+            photographer = parts[2] if len(parts) >= 5 else ""
+        else:
+            subj = parts[-1]
+            photographer = parts[2] if len(parts) >= 4 else ""
+        if _KITLV_NON_PHOTO_RE.search(subj):
+            return None
+        sn = _norm_pl_token(subj)
+        toks = sn.split()
+        for n in (3, 2, 1):
+            for i in range(len(toks) - n + 1):
+                g = " ".join(toks[i:i + n])
+                if n == 1 and (len(g) < 4 or g in _KITLV_SKIP):
+                    continue
+                if g in _KITLV_EXONYMS:
+                    lat, lng, disp, cc = _KITLV_EXONYMS[g]
+                    return lat, lng, disp, cc, subj, f"{kitlv_id}|{photographer}"
+                if g in best_tok:
+                    pop, cc, lat, lng, disp = best_tok[g]
+                    if n == 1 and pop < 20000:
+                        continue
+                    if cc == "IN" and pop < 150000 and not re.search(r"\b(india|kashmir|bengal|punjab|bombay|calcutta|madras|ceylon)\b", sn):
+                        continue
+                    if cc == "CN" and pop < 150000 and not re.search(r"\b(china|chinese|canton|peking|shanghai|hong kong|tientsin|amoy|fuzhou|hankow|wuhan)\b", sn):
+                        continue
+                    if cc == "PH" and pop < 100000 and not re.search(r"\b(philippine|manila|cebu|luzon|mindanao|iloilo)\b", sn):
+                        continue
+                    return lat, lng, disp, cc, subj, f"{kitlv_id}|{photographer}"
+        return None
+
+    cache_file = (raw_cache / "kitlv_commons.jsonl") if raw_cache else None
+    recs = _fetch_commons_matched_titles(
+        [("Category:Media contributed by KITLV", "", "KITLV")],
+        lambda t, cc: match_kitlv(t, cc) is not None,
+        cache_file,
+        "kitlv",
+    )
+    existing_pids = _load_existing_pageids(out_dir, ["nationaalarchief", "smvk", "leowehrli"])
+    buckets = defaultdict(list)
+    seen = set()
+    allowed_mimes = {"image/jpeg", "image/png", "image/tiff"}
+    for r in recs:
+        pid = str(r.get("pageid") or "").strip()
+        if not pid or pid in seen or pid in existing_pids:
+            continue
+        mime = str(r.get("mime") or "").lower()
+        if mime not in allowed_mimes:
+            continue
+        w, h = int(r.get("w") or 0), int(r.get("h") or 0)
+        if w < 400 or h < 300:
+            continue
+        lic = clean_str(str(r.get("lic") or ""), max_len=40)
+        if not _WEHRLI_OPEN_LIC_RE.search(lic):
+            continue
+        raw_url = str(r.get("url") or "").split("?", 1)[0]
+        if not raw_url.startswith(WM_ORIG_PREFIX):
+            continue
+        m = match_kitlv(str(r.get("title") or ""), "")
+        if not m:
+            continue
+        lat, lng, place, cc, subj, meta_pair = m
+        kitlv_id, photographer = meta_pair.split("|", 1)
+        if r.get("lat") is not None and r.get("lng") is not None:
+            try:
+                nlat, nlng = round(float(r["lat"]), 5), round(float(r["lng"]), 5)
+                if -90 <= nlat <= 90 and -180 <= nlng <= 180 and (nlat != 0 or nlng != 0):
+                    lat, lng = nlat, nlng
+            except (TypeError, ValueError):
+                pass
+        dt_raw = re.sub(r"<[^>]+>", " ", str(r.get("dt") or ""))
+        dt_raw = re.sub(r"date\s+QS:.*$", "", dt_raw, flags=re.I).strip()
+        yr = extract_year(dt_raw) or extract_year_from_title(str(r.get("title") or ""))
+        if yr and (yr < 1850 or yr > 1999):
+            continue
+        yr_lbl = str(yr) if yr else (clean_str(dt_raw, max_len=24) or "19th–20th c.")
+        packed = _pack_wm_img_key(raw_url, mime)
+        if not packed:
+            continue
+        img_key, rule_key = packed
+        cname = _KITLV_CCS.get(cc, cc)
+        disp_subj = clean_str(subj, max_len=120)
+        display_title = clean_str(f"{place} — {disp_subj}" if place.lower() not in disp_subj.lower() else disp_subj, max_len=150)
+        notes_parts = [f"{place}, {cname}" if place.lower() != cname.lower() else cname]
+        if kitlv_id:
+            notes_parts.append(f"KITLV {kitlv_id}")
+        if photographer and photographer.lower() not in ("anonymous", "unknown", "onbekend"):
+            notes_parts.append(clean_str(photographer, max_len=55))
+        notes_parts.append(f"Leiden University Libraries ({lic})")
+        notes = clean_str(" · ".join(notes_parts), max_len=300)
+        seen.add(pid)
+        buckets[(lat, lng)].append([pid, display_title, yr_lbl, yr, notes, w, h, img_key, rule_key])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "kitlv",
+        "title": "KITLV / Leiden University Libraries — Southeast Asia, India & Caribbean (1860s–1940s)",
+        "shortTitle": "KITLV / Leiden (SE Asia & Caribbean)",
+        "badge": "KITLV",
+        "city": "Indonesia, Singapore, Malaysia, Suriname, India, Japan, China & SE Asia",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Media_contributed_by_KITLV",
+        "publisher": "KITLV / Leiden University Libraries (via Wikimedia Commons)",
+        "rights": (
+            "Public Domain and CC BY 4.0 historical photographs (1860s–1940s) from the Royal Netherlands Institute "
+            "of Southeast Asian and Caribbean Studies (KITLV), Leiden University Libraries, via Wikimedia Commons. "
+            "City-level locations geocoded via GeoNames cities500 (CC BY 4.0)."
+        ),
+        "center": [2.0, 108.0],
+        "zoom": 4,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": 5652,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": WM_URL_RULES,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 261. Library of Congress — G. Eric & Edith Matson Collection (1898–1946)
+# ---------------------------------------------------------------------------
+_MATSON_CCS = {
+    "PS": "Palestine", "IL": "Israel", "EG": "Egypt", "LB": "Lebanon",
+    "SY": "Syria", "JO": "Jordan", "IQ": "Iraq", "SD": "Sudan",
+    "KE": "Kenya", "UG": "Uganda", "TZ": "Tanzania", "TR": "Turkey",
+    "GR": "Greece", "CY": "Cyprus",
+}
+_MATSON_CATS = [
+    ("Category:Photographs of Egypt in the Matson Collection", "EG", "Egypt"),
+    ("Category:Photographs of Palestine in the Matson Collection", "PS", "Palestine"),
+    ("Category:Baalbek (Matson Collection)", "LB", "Lebanon"),
+    ("Category:Historical images of Beit ed-Dine in the Matson Collection", "LB", "Lebanon"),
+    ("Category:Historical images of Deir al-Qamar in the Matson Collection", "LB", "Lebanon"),
+    ("Category:Photographs of Sudan in the Matson Collection", "SD", "Sudan"),
+    ("Category:Photographs of Iraq in the Matson Collection", "IQ", "Iraq"),
+    ("Category:Photographs of Kenya in the Matson Collection", "KE", "Kenya"),
+    ("Category:Photographs of Turkey in the Matson Collection", "TR", "Turkey"),
+    ("Category:Photographs of Uganda in the Matson Collection", "UG", "Uganda"),
+    ("Category:Photographs of Jordan in the Matson Collection", "JO", "Jordan"),
+    ("Category:Photographs of Greece in the Matson Collection", "GR", "Greece"),
+    ("Category:Photographs of Syria in the Matson Collection", "SY", "Syria"),
+    ("Category:Photographs of Cyprus in the Matson Collection", "CY", "Cyprus"),
+    ("Category:Matson Collection in the Library of Congress", "", "Middle East"),
+]
+_MATSON_EXONYMS = {
+    "baalbek": (34.0058, 36.2081, "Baalbek", "LB"),
+    "beit ed dine": (33.6947, 35.5811, "Beiteddine", "LB"),
+    "beiteddine": (33.6947, 35.5811, "Beiteddine", "LB"),
+    "deir al qamar": (33.6989, 35.5653, "Deir al-Qamar", "LB"),
+    "petra": (30.3285, 35.4444, "Petra", "JO"),
+    "wadi musa": (30.3210, 35.4795, "Petra / Wadi Musa", "JO"),
+    "jerash": (32.2810, 35.8914, "Jerash", "JO"),
+    "jarash": (32.2810, 35.8914, "Jerash", "JO"),
+    "palmyra": (34.5504, 38.2681, "Palmyra", "SY"),
+    "memphis": (29.8447, 31.2509, "Memphis", "EG"),
+    "karnak": (25.7188, 32.6573, "Karnak", "EG"),
+    "luxor": (25.6872, 32.6396, "Luxor", "EG"),
+    "aswan": (24.0889, 32.8998, "Aswan", "EG"),
+    "assuan": (24.0889, 32.8998, "Aswan", "EG"),
+    "giza": (29.9792, 31.1342, "Giza", "EG"),
+    "gizeh": (29.9792, 31.1342, "Giza", "EG"),
+    "constantinople": (41.0082, 28.9784, "Istanbul", "TR"),
+    "dar es salaam": (-6.7924, 39.2083, "Dar es Salaam", "TZ"),
+    "dar es salem": (-6.7924, 39.2083, "Dar es Salaam", "TZ"),
+    "samaria": (32.2764, 35.1908, "Sebastia / Samaria", "PS"),
+    "sebastia": (32.2764, 35.1908, "Sebastia / Samaria", "PS"),
+    "beisan": (32.4979, 35.4974, "Beit She'an", "IL"),
+    "lydda": (31.9514, 34.8953, "Lod / Lydda", "IL"),
+    "acre": (32.9278, 35.0818, "Acre (Akko)", "IL"),
+    "akka": (32.9278, 35.0818, "Acre (Akko)", "IL"),
+    "byblos": (34.1230, 35.6519, "Byblos", "LB"),
+    "sidon": (33.5571, 35.3729, "Sidon", "LB"),
+    "tyre": (33.2704, 35.2038, "Tyre", "LB"),
+    "jericho": (31.8611, 35.4618, "Jericho", "PS"),
+    "bethlehem": (31.7054, 35.2024, "Bethlehem", "PS"),
+    "hebron": (31.5326, 35.0998, "Hebron", "PS"),
+    "nablus": (32.2211, 35.2544, "Nablus", "PS"),
+    "nazareth": (32.6996, 35.3035, "Nazareth", "IL"),
+    "tiberias": (32.7922, 35.5312, "Tiberias", "IL"),
+    "safed": (32.9646, 35.4960, "Safed", "IL"),
+    "jaffa": (32.0543, 34.7516, "Jaffa", "IL"),
+    "ramla": (31.9292, 34.8656, "Ramla", "IL"),
+    "beersheba": (31.2530, 34.7915, "Beersheba", "IL"),
+    "tel aviv": (32.0853, 34.7818, "Tel Aviv", "IL"),
+    "haifa": (32.7940, 34.9896, "Haifa", "IL"),
+    "jerusalem": (31.7683, 35.2137, "Jerusalem", "IL"),
+    "artas": (31.6894, 35.1849, "Artas", "PS"),
+    "battir": (31.7276, 35.1372, "Battir", "PS"),
+    "halhul": (31.5800, 35.1000, "Halhul", "PS"),
+    "yatta": (31.4480, 35.0908, "Yatta", "PS"),
+    "anata": (31.8150, 35.2580, "Anata", "PS"),
+    "beitin": (31.9261, 35.2392, "Beitin", "PS"),
+    "al bireh": (31.9089, 35.2156, "Al-Bireh", "PS"),
+}
+_MATSON_SKIP = {
+    "the", "and", "from", "with", "near", "over", "under", "arab", "man", "men", "old", "new", "air", "one",
+    "two", "street", "road", "gate", "hill", "hills", "lake", "river", "port", "fort", "city", "town",
+    "village", "house", "church", "mosque", "temple", "hotel", "hotels", "garden", "gardens", "bridge",
+    "camp", "pool", "well", "wall", "mount", "west", "east", "north", "south", "upper", "lower", "main",
+    "market", "square", "palace", "tomb", "tombs", "great", "holy", "king", "queen", "saint", "high",
+    "bank", "side", "back", "front", "inside", "outside", "water", "land", "date", "palm", "olive", "dead",
+    "red", "white", "black", "blue", "green", "yellow", "roman", "greek", "egyptian", "arabian", "british",
+    "french", "american", "turkish", "palestine", "egypt", "syria", "lebanon", "iraq", "jordan", "transjordan",
+    "sudan", "kenya", "uganda", "turkey", "greece", "cyprus", "loc", "matpc", "matson", "photo", "photos",
+    "collection", "cropped", "original", "views", "view", "scene", "scenes", "types", "characters", "general",
+    "interior", "exterior", "title", "agriculture", "industry", "cotton", "wheat", "orange", "banana",
+    "desert", "sea", "valley", "plain", "coast", "mountain", "canyon", "rock", "cliff", "spring", "fountain",
+    "waterfall", "tower", "dome", "minaret", "courtyard", "arch", "column", "ruins", "excavation", "hospital",
+    "school", "college", "university", "prison", "station", "railway", "railroad", "harbor", "harbour",
+    "pier", "dock", "beach", "shore", "island", "canal", "dam", "factory", "mill", "bakery", "shop", "bazaar",
+    "cafe", "club", "library", "museum", "post", "office", "government", "castle", "citadel", "barracks",
+    "airport", "airfield", "plane", "aircraft", "train", "tram", "auto", "car", "bus", "truck", "ship",
+    "boat", "steamer", "camel", "horse", "donkey", "sheep", "goat", "cattle", "oxen", "plow", "plowing",
+    "wedding", "funeral", "parade", "procession", "festival", "ceremony", "service", "meeting", "group",
+    "portrait", "family", "woman", "women", "girl", "girls", "boy", "boys", "child", "children", "soldier",
+    "soldiers", "army", "police", "officer", "bedouin", "fellahin", "peasant", "shepherd", "merchant",
+    "artisan", "weaver", "potter", "smith", "carpenter", "baker", "carrier", "beggar", "pilgrim", "pilgrims",
+    "monk", "priest", "rabbi", "bishop", "patriarch", "emperor", "sultan", "emir", "pasha", "sheikh",
+    "sheik", "mayor", "governor", "general", "captain", "doctor", "nurse", "nurses", "patient", "student",
+    "teacher", "class", "bible", "christmas", "easter", "passover", "ramadan", "sabbath", "colony",
+    "aerial", "panorama", "panoramic", "sunset", "sunrise", "morning", "evening", "night", "winter",
+    "summer", "autumn", "rain", "snow", "storm", "flood", "earthquake", "fire", "war", "world", "mandate",
+    "peace", "visit", "tour", "trip", "journey", "route", "line", "around", "across", "along", "through",
+    "between", "toward", "towards", "above", "below", "behind", "beyond", "beside", "stone", "brick",
+    "wood", "iron", "marble", "gold", "silver", "glass", "clay", "sand", "grass", "flower", "fruit",
+    "tree", "trees", "cedar", "cedars", "pine", "fig", "vine", "grape", "corn", "barley", "salt", "tent",
+    "tents", "well", "pool", "pools", "bath", "baths", "grave", "cemetery", "cave", "caves", "grotto",
+    "quarry", "pillar", "wall", "walls", "steps", "stairs", "window", "door", "roof", "floor", "mosaic",
+    "dress", "costume", "costumes", "head", "veil", "turban", "robe", "cart", "wagon", "carriage",
+    "entry", "arrival", "departure", "welcome", "dinner", "lunch", "tea", "party", "prayer", "worship",
+    "building", "buildings", "standing", "sitting", "looking", "showing", "front", "modern", "ancient",
+    "early", "late", "first", "second", "third", "fourth", "fifth", "films", "film", "above", "below",
+    "london", "mecca", "medina", "paris", "rome", "berlin", "vienna", "new york", "york", "chicago",
+    "boston", "washington", "america", "england", "britain", "france", "germany", "italy", "russia",
+    "india", "china", "japan", "africa", "asia", "europe", "arabia", "persia", "armenia", "spain",
+    "albania", "malta", "crete", "rhodes", "sinai", "galilee", "jordan", "dead sea", "nile", "euphrates",
+    "tigris", "bosphorus", "hosphorus", "golden horn", "suex", "suez", "red sea", "mediterranean",
+    "mount", "olives", "tabor", "carmel", "hermon", "nebo", "zion", "moriah", "calvary", "golgotha",
+    "gethsemane", "silwan", "shiloah", "pool", "birket", "wadi", "tell", "khirbet", "deir", "ain",
+}
+
+
+def build_matson(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[261/262] Building Library of Congress — G. Eric & Edith Matson Collection (1898–1946)...", flush=True)
+    gn_idx = _load_geonames_cities500_translit(raw_cache, set(_MATSON_CCS.keys()), min_pop=500)
+    best_tok: dict[str, tuple[int, str, float, float, str]] = {}
+    for (k, cc), (lat, lng, disp, pop) in gn_idx.items():
+        prev = best_tok.get(k)
+        if prev is None or pop > prev[0]:
+            best_tok[k] = (pop, cc, lat, lng, disp)
+
+    def match_matson(title: str, hint_cc: str) -> tuple[float, float, str, str, str, str] | None:
+        s = _WM_EXT_RE.sub("", title[5:] if title.startswith("File:") else title).replace("_", " ").strip()
+        matpc_m = re.search(r"matpc\.?\s*(\d{4,6})", s, re.I)
+        matpc_id = f"matpc.{matpc_m.group(1)}" if matpc_m else ""
+        s_disp = re.sub(r"\s*LOC\s+matpc\.?\s*\d{4,6}[a-z]?\b", "", s, flags=re.I)
+        s_disp = re.sub(r"\s*\((?:cropped|original)\)\s*", " ", s_disp, flags=re.I).strip(" ,;-.")
+        # Avoid false city matches from street/gate/aircraft names
+        s_clean = re.sub(r"\bCity of Khartoum\b", " ", s_disp, flags=re.I)
+        s_clean = re.sub(
+            r"\b(Jaffa|Damascus|Hebron|Nablus|Jericho|Bethlehem|Gaza|Zion|Dung|Herod'?s?|Golden|Lions'?|St\.?\s*Stephen'?s?|New)\s+(Gate|Rd\.?|Road|St\.?|Street)\b",
+            "Jerusalem",
+            s_clean,
+            flags=re.I,
+        )
+        s_clean = re.sub(r"\b(Mosque of Mecca|Mecca pilgrims|Mecca gate)\b", " ", s_clean, flags=re.I)
+        s_clean = re.sub(
+            r"\b(Egypt|Syria|Lebanon|Iraq|Jordan|Transjordan|Sudan|Kenya|Uganda|Tanganyika|Turkey|Greece|Cyprus|Palestine|Air views of Palestine|British Mandate)\.?\s*",
+            " ",
+            s_clean,
+            flags=re.I,
+        )
+        lead = _norm_pl_token(s_clean[:70])
+        toks = lead.split()
+        cc_pref = ["PS", "IL"] if hint_cc == "PS" else ([hint_cc] if hint_cc else [])
+        for n in (3, 2, 1):
+            for i in range(len(toks) - n + 1):
+                g = " ".join(toks[i:i + n])
+                if n == 1 and (len(g) < 5 or g in _MATSON_SKIP):
+                    continue
+                if g in _MATSON_EXONYMS:
+                    lat, lng, disp, cc = _MATSON_EXONYMS[g]
+                    return lat, lng, disp, cc, s_disp, matpc_id
+                # Prefer hint country first when coming from a country subcategory
+                for cc in cc_pref:
+                    if (g, cc) in gn_idx:
+                        lat, lng, disp, pop = gn_idx[(g, cc)]
+                        if n == 1 and pop < 8000:
+                            continue
+                        return lat, lng, disp, cc, s_disp, matpc_id
+                if not cc_pref and g in best_tok:
+                    pop, cc, lat, lng, disp = best_tok[g]
+                    if n == 1 and pop < 15000:
+                        continue
+                    return lat, lng, disp, cc, s_disp, matpc_id
+        return None
+
+    cache_file = (raw_cache / "matson_commons.jsonl") if raw_cache else None
+    recs = _fetch_commons_matched_titles(
+        _MATSON_CATS,
+        lambda t, cc: match_matson(t, cc) is not None,
+        cache_file,
+        "matson",
+        exclude_cats={"Category:Colour Photographs of Palestine in the Matson Collection"},
+    )
+    existing_pids = _load_existing_pageids(out_dir, ["loccommons", "leowehrli", "schwarzenbach", "mittelholzer"])
+    existing_matpc: set[str] = set()
+    loc_fp = out_dir / "loccommons.json"
+    if loc_fp.exists():
+        for mm in re.findall(r"matpc\.?\s*(\d{4,6})", loc_fp.read_text(encoding="utf-8"), re.I):
+            existing_matpc.add(mm)
+
+    buckets = defaultdict(list)
+    seen = set()
+    seen_matpc = set(existing_matpc)
+    allowed_mimes = {"image/jpeg", "image/png", "image/tiff"}
+    for r in recs:
+        pid = str(r.get("pageid") or "").strip()
+        if not pid or pid in seen or pid in existing_pids:
+            continue
+        mime = str(r.get("mime") or "").lower()
+        if mime not in allowed_mimes:
+            continue
+        w, h = int(r.get("w") or 0), int(r.get("h") or 0)
+        if w < 400 or h < 300:
+            continue
+        lic = clean_str(str(r.get("lic") or ""), max_len=40)
+        if not _WEHRLI_OPEN_LIC_RE.search(lic):
+            continue
+        desc_l = str(r.get("desc") or "").lower()
+        if "color lantern" in desc_l or "colour lantern" in desc_l:
+            continue
+        raw_url = str(r.get("url") or "").split("?", 1)[0]
+        if not raw_url.startswith(WM_ORIG_PREFIX):
+            continue
+        m = match_matson(str(r.get("title") or ""), r.get("cc") or "")
+        if not m:
+            continue
+        lat, lng, place, cc, s_disp, matpc_id = m
+        mnum = matpc_id.split(".", 1)[1] if "." in matpc_id else ""
+        if mnum and mnum in seen_matpc:
+            continue
+        if r.get("lat") is not None and r.get("lng") is not None:
+            try:
+                nlat, nlng = round(float(r["lat"]), 5), round(float(r["lng"]), 5)
+                if -90 <= nlat <= 90 and -180 <= nlng <= 180 and (nlat != 0 or nlng != 0):
+                    lat, lng = nlat, nlng
+            except (TypeError, ValueError):
+                pass
+        dt_raw = re.sub(r"<[^>]+>", " ", str(r.get("dt") or ""))
+        dt_raw = re.sub(r"date\s+QS:.*$", "", dt_raw, flags=re.I).strip()
+        yr = extract_year(dt_raw) or extract_year_from_title(s_disp)
+        if yr and (yr < 1885 or yr > 1965):
+            continue
+        yr_lbl = str(yr) if yr else "1898–1946"
+        packed = _pack_wm_img_key(raw_url, mime)
+        if not packed:
+            continue
+        img_key, rule_key = packed
+        cname = _MATSON_CCS.get(cc, cc)
+        disp_subj = clean_str(s_disp, max_len=145)
+        if not disp_subj:
+            continue
+        notes_parts = [f"{place}, {cname}" if place.lower() != cname.lower() else cname]
+        if matpc_id:
+            notes_parts.append(f"LOC {matpc_id}")
+        notes_parts.append(f"American Colony / Matson Collection · Library of Congress ({lic})")
+        notes = clean_str(" · ".join(notes_parts), max_len=300)
+        seen.add(pid)
+        if mnum:
+            seen_matpc.add(mnum)
+        buckets[(lat, lng)].append([pid, disp_subj, yr_lbl, yr, notes, w, h, img_key, rule_key])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "matson",
+        "title": "Library of Congress — G. Eric & Edith Matson Collection (Middle East & East Africa, 1898–1946)",
+        "shortTitle": "Matson Collection (Middle East & E. Africa)",
+        "badge": "MATS",
+        "city": "Jerusalem, Palestine, Jordan, Egypt, Syria, Lebanon, Iraq, Sudan & East Africa",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Matson_Collection_in_the_Library_of_Congress",
+        "publisher": "Library of Congress, Prints & Photographs Division (G. Eric & Edith Matson Collection via Wikimedia Commons)",
+        "rights": (
+            "No known copyright restrictions / Public Domain photographs (1898–1946) by the American Colony Photo "
+            "Department and G. Eric & Edith Matson, Library of Congress (color lantern slides excluded; deduplicated "
+            "against loccommons). City-level locations geocoded via GeoNames cities500 (CC BY 4.0)."
+        ),
+        "center": [31.5, 36.5],
+        "zoom": 5,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": 27892,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": WM_URL_RULES,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 262. Narodowe Archiwum Cyfrowe — National Digital Archives of Poland
+# ---------------------------------------------------------------------------
+_NAC_CCS = {
+    "PL": "Poland", "UA": "Ukraine", "LT": "Lithuania", "BY": "Belarus",
+    "DE": "Germany", "CZ": "Czechia", "SK": "Slovakia", "FR": "France",
+    "GB": "United Kingdom", "IT": "Italy", "AT": "Austria", "HU": "Hungary",
+    "RO": "Romania", "RU": "Russia", "LV": "Latvia", "EE": "Estonia",
+    "FI": "Finland", "SE": "Sweden", "NO": "Norway", "US": "United States",
+    "NL": "Netherlands", "BE": "Belgium", "CH": "Switzerland",
+}
+_NAC_CATS = [
+    ("Category:Images from Narodowe Archiwum Cyfrowe", "", "Poland"),
+    ("Category:Koncern Ilustrowany Kurier Codzienny – Archiwum Ilustracji (1910–1939)", "", "Poland"),
+    ("Category:Wojskowa Agencja Fotograficzna – Archiwum Ilustracji (1947–1991)", "", "Poland"),
+]
+_NAC_EXONYMS = {
+    "warszawie": (52.2297, 21.0122, "Warsaw", "PL"),
+    "warszawa": (52.2297, 21.0122, "Warsaw", "PL"),
+    "warsaw": (52.2297, 21.0122, "Warsaw", "PL"),
+    "krakowie": (50.0647, 19.9450, "Kraków", "PL"),
+    "krakow": (50.0647, 19.9450, "Kraków", "PL"),
+    "cracow": (50.0647, 19.9450, "Kraków", "PL"),
+    "lwowie": (49.8397, 24.0297, "Lviv", "UA"),
+    "lwow": (49.8397, 24.0297, "Lviv", "UA"),
+    "lviv": (49.8397, 24.0297, "Lviv", "UA"),
+    "wilnie": (54.6872, 25.2797, "Vilnius", "LT"),
+    "wilno": (54.6872, 25.2797, "Vilnius", "LT"),
+    "vilnius": (54.6872, 25.2797, "Vilnius", "LT"),
+    "poznaniu": (52.4064, 16.9252, "Poznań", "PL"),
+    "poznan": (52.4064, 16.9252, "Poznań", "PL"),
+    "lodzi": (51.7592, 19.4560, "Łódź", "PL"),
+    "lodz": (51.7592, 19.4560, "Łódź", "PL"),
+    "gdansku": (54.3520, 18.6466, "Gdańsk", "PL"),
+    "gdansk": (54.3520, 18.6466, "Gdańsk", "PL"),
+    "danzig": (54.3520, 18.6466, "Gdańsk", "PL"),
+    "gdyni": (54.5189, 18.5305, "Gdynia", "PL"),
+    "gdynia": (54.5189, 18.5305, "Gdynia", "PL"),
+    "lublinie": (51.2465, 22.5684, "Lublin", "PL"),
+    "lublin": (51.2465, 22.5684, "Lublin", "PL"),
+    "zakopanem": (49.2992, 19.9496, "Zakopane", "PL"),
+    "zakopane": (49.2992, 19.9496, "Zakopane", "PL"),
+    "katowicach": (50.2649, 19.0238, "Katowice", "PL"),
+    "katowice": (50.2649, 19.0238, "Katowice", "PL"),
+    "wroclawiu": (51.1079, 17.0385, "Wrocław", "PL"),
+    "wroclaw": (51.1079, 17.0385, "Wrocław", "PL"),
+    "breslau": (51.1079, 17.0385, "Wrocław", "PL"),
+    "toruniu": (53.0138, 18.5984, "Toruń", "PL"),
+    "torun": (53.0138, 18.5984, "Toruń", "PL"),
+    "bydgoszczy": (53.1235, 18.0084, "Bydgoszcz", "PL"),
+    "bydgoszcz": (53.1235, 18.0084, "Bydgoszcz", "PL"),
+    "szczecinie": (53.4285, 14.5528, "Szczecin", "PL"),
+    "szczecin": (53.4285, 14.5528, "Szczecin", "PL"),
+    "bialymstoku": (53.1325, 23.1688, "Białystok", "PL"),
+    "bialystok": (53.1325, 23.1688, "Białystok", "PL"),
+    "czestochowie": (50.8118, 19.1203, "Częstochowa", "PL"),
+    "czestochowa": (50.8118, 19.1203, "Częstochowa", "PL"),
+    "kielcach": (50.8661, 20.6286, "Kielce", "PL"),
+    "kielce": (50.8661, 20.6286, "Kielce", "PL"),
+    "radomiu": (51.4027, 21.1471, "Radom", "PL"),
+    "radom": (51.4027, 21.1471, "Radom", "PL"),
+    "rzeszowie": (50.0412, 21.9991, "Rzeszów", "PL"),
+    "rzeszow": (50.0412, 21.9991, "Rzeszów", "PL"),
+    "przemyslu": (49.7839, 22.7678, "Przemyśl", "PL"),
+    "przemysl": (49.7839, 22.7678, "Przemyśl", "PL"),
+    "tarnowie": (50.0121, 20.9858, "Tarnów", "PL"),
+    "tarnow": (50.0121, 20.9858, "Tarnów", "PL"),
+    "garwolinie": (51.8975, 21.6156, "Garwolin", "PL"),
+    "garwolin": (51.8975, 21.6156, "Garwolin", "PL"),
+    "grodnie": (53.6694, 23.8131, "Grodno", "BY"),
+    "grodno": (53.6694, 23.8131, "Grodno", "BY"),
+    "brzesciu": (52.0976, 23.7341, "Brest", "BY"),
+    "brzesc": (52.0976, 23.7341, "Brest", "BY"),
+    "pinsku": (52.1229, 26.0951, "Pinsk", "BY"),
+    "pinsk": (52.1229, 26.0951, "Pinsk", "BY"),
+    "stanislawowie": (48.9226, 24.7111, "Ivano-Frankivsk", "UA"),
+    "stanislawow": (48.9226, 24.7111, "Ivano-Frankivsk", "UA"),
+    "tarnopolu": (49.5535, 25.5948, "Ternopil", "UA"),
+    "tarnopol": (49.5535, 25.5948, "Ternopil", "UA"),
+    "kaliszu": (51.7611, 18.0910, "Kalisz", "PL"),
+    "kalisz": (51.7611, 18.0910, "Kalisz", "PL"),
+    "plocku": (52.5463, 19.7065, "Płock", "PL"),
+    "plock": (52.5463, 19.7065, "Płock", "PL"),
+    "zamosciu": (50.7167, 23.2528, "Zamość", "PL"),
+    "zamosc": (50.7167, 23.2528, "Zamość", "PL"),
+    "sopocie": (54.4416, 18.5601, "Sopot", "PL"),
+    "sopot": (54.4416, 18.5601, "Sopot", "PL"),
+    "sandomierzu": (50.6826, 21.7490, "Sandomierz", "PL"),
+    "sandomierz": (50.6826, 21.7490, "Sandomierz", "PL"),
+    "augustowie": (53.8434, 22.9796, "Augustów", "PL"),
+    "augustow": (53.8434, 22.9796, "Augustów", "PL"),
+    "nieswiezu": (53.2189, 26.6808, "Nesvizh", "BY"),
+    "nieswiez": (53.2189, 26.6808, "Nesvizh", "BY"),
+    "nowogrodku": (53.5992, 25.8261, "Novogrudok", "BY"),
+    "nowogrodek": (53.5992, 25.8261, "Novogrudok", "BY"),
+    "nowogrodem": (53.2244, 21.8806, "Nowogród", "PL"),
+    "nowogrod": (53.2244, 21.8806, "Nowogród", "PL"),
+    "bielsko biala": (49.8224, 19.0444, "Bielsko-Biała", "PL"),
+    "bielsku bialej": (49.8224, 19.0444, "Bielsko-Biała", "PL"),
+    "kazimierzu dolnym": (51.3204, 21.9547, "Kazimierz Dolny", "PL"),
+    "kazimierz dolny": (51.3204, 21.9547, "Kazimierz Dolny", "PL"),
+    "nowy sacz": (49.6218, 20.6970, "Nowy Sącz", "PL"),
+    "nowym saczu": (49.6218, 20.6970, "Nowy Sącz", "PL"),
+    "nowy jork": (40.7128, -74.0060, "New York City", "US"),
+    "nowym jorku": (40.7128, -74.0060, "New York City", "US"),
+    "monte cassino": (41.4900, 13.8139, "Monte Cassino", "IT"),
+    "nettuno": (41.4586, 12.6626, "Nettuno", "IT"),
+    "norymberdze": (49.4521, 11.0767, "Nuremberg", "DE"),
+    "norymberga": (49.4521, 11.0767, "Nuremberg", "DE"),
+    "paryzu": (48.8566, 2.3522, "Paris", "FR"),
+    "paryz": (48.8566, 2.3522, "Paris", "FR"),
+    "londynie": (51.5072, -0.1276, "London", "GB"),
+    "londyn": (51.5072, -0.1276, "London", "GB"),
+    "rzymie": (41.9028, 12.4964, "Rome", "IT"),
+    "wiedniu": (48.2082, 16.3738, "Vienna", "AT"),
+    "pradze": (50.0755, 14.4378, "Prague", "CZ"),
+}
+_NAC_PERSON_BLOCK = {
+    "stanislaw", "stanislawa", "wladyslaw", "wladyslawa", "kazimierz", "kazimierza", "stefan", "roman",
+    "boleslaw", "tadeusz", "michal", "piotr", "janusz", "marek", "adam", "jakub", "marian", "henryk",
+    "antoni", "julian", "karol", "jozef", "ignacy", "franciszek", "wojciech", "jerzy", "zbigniew",
+    "ryszard", "krzysztof", "andrzej", "tomasz", "pawel", "maciej", "grzegorz", "edward", "ludwik",
+    "gustaw", "wiktor", "feliks", "albert", "konrad", "bernard", "marcin", "zygmunt", "bogdan", "leszek",
+    "miroslaw", "jaroslaw", "waclaw", "august", "rudolf", "alfred", "artur", "ernst", "hans", "karl",
+    "paul", "otto", "erich", "walter", "werner", "heinz", "kurt", "fritz", "heinrich", "wilhelm",
+    "friedrich", "johann", "warsaw", "polish", "polska", "polski", "polsce", "krakowskim", "krakowskiej",
+    "narodowe", "archiwum", "cyfrowe", "wojsko", "wojskowa", "agencja", "czasie", "latach", "roku",
+}
+_NAC_NON_PHOTO_RE = re.compile(
+    r"\b(obraz|malowidło|malowidlo|rycina|sztych|akwarela|litografia|plakat|afisz|"
+    r"mapa|plan|dokument|dyplom|herb|pieczęć|pieczec|znaczek|banknot|moneta)\b",
+    re.I,
+)
+
+
+def build_nacpoland(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[262/262] Building Narodowe Archiwum Cyfrowe — National Digital Archives of Poland...", flush=True)
+    gn_idx = _load_geonames_cities500_translit(raw_cache, set(_NAC_CCS.keys()), min_pop=500)
+    best_tok: dict[str, tuple[int, str, float, float, str]] = {}
+    for (k, cc), (lat, lng, disp, pop) in gn_idx.items():
+        prev = best_tok.get(k)
+        if prev is None or pop > prev[0]:
+            best_tok[k] = (pop, cc, lat, lng, disp)
+
+    def _lookup_pl_tok(tok: str) -> tuple[float, float, str, str] | None:
+        if not tok or len(tok) < 5 or tok in _NAC_PERSON_BLOCK:
+            return None
+        if tok in _NAC_EXONYMS:
+            return _NAC_EXONYMS[tok]
+        cands = [tok]
+        if tok.endswith("ach") and len(tok) >= 8:
+            cands.extend([tok[:-3] + "y", tok[:-3] + "e", tok[:-3] + "a"])
+        elif tok.endswith("iu") and len(tok) >= 7:
+            cands.extend([tok[:-1], tok[:-2]])
+        elif tok.endswith("ie") and len(tok) >= 7:
+            cands.extend([tok[:-2], tok[:-2] + "a"])
+        elif tok.endswith("u") and len(tok) >= 6:
+            cands.append(tok[:-1])
+        elif tok.endswith("y") and len(tok) >= 6:
+            cands.append(tok[:-1] + "a")
+        elif tok.endswith("i") and len(tok) >= 6:
+            cands.append(tok[:-1] + "a")
+        for c in cands:
+            if c in _NAC_PERSON_BLOCK:
+                continue
+            if c in _NAC_EXONYMS:
+                return _NAC_EXONYMS[c]
+            if c in best_tok:
+                pop, cc, lat, lng, disp = best_tok[c]
+                if pop >= 12000 and cc in _NAC_CCS:
+                    return lat, lng, disp, cc
+        return None
+
+    def match_nac(title: str, _cc: str) -> tuple[float, float, str, str, str, str] | None:
+        s = _WM_EXT_RE.sub("", title[5:] if title.startswith("File:") else title).replace("_", " ").strip()
+        if _NAC_NON_PHOTO_RE.search(s):
+            return None
+        inv_m = re.search(r"(?:NAC(?:\s+PIC)?\s+)?\b(\d{1,3}-[A-Z0-9]+-\d+(?:-\d+)?)\b", s)
+        inv_id = inv_m.group(1) if inv_m else ""
+        s_clean = re.sub(r"\s*\(\d{1,3}-[A-Z0-9-]+(?:\s+.*?)?\)\s*$", "", s)
+        s_clean = re.sub(r"\s*NAC\s+(?:PIC\s+)?[0-9A-Z-]+\s*$", "", s_clean, flags=re.I)
+        s_clean = re.sub(r"\s*\((?:cropped|original)\)\s*", " ", s_clean, flags=re.I).strip(" ,;-.")
+        sn = _norm_pl_token(s_clean)
+        # Check multi-word exonyms first
+        for ex in sorted((k for k in _NAC_EXONYMS if " " in k), key=len, reverse=True):
+            if re.search(rf"\b{re.escape(ex)}\b", sn):
+                lat, lng, disp, cc = _NAC_EXONYMS[ex]
+                return lat, lng, disp, cc, s_clean, inv_id
+        # Pattern 1: "Henryk Poddębski - <City>"
+        m_hp = re.match(r"^(?:henryk\s+poddebski|poddebski)\s*[-–]?\s*([a-z]{5,})", sn)
+        if m_hp:
+            res = _lookup_pl_tok(m_hp.group(1))
+            if res:
+                return res[0], res[1], res[2], res[3], s_clean, inv_id
+        # Pattern 2: Polish preposition + city ("w Warszawie", "we Lwowie", "pod Nettuno", "kolo ...")
+        for m in re.finditer(r"\b(?:w|we|pod|kolo|okolice|okolicach|nad|miescie)\s+([a-z]{5,})", sn):
+            res = _lookup_pl_tok(m.group(1))
+            if res:
+                return res[0], res[1], res[2], res[3], s_clean, inv_id
+        # Pattern 3: leading city token ("Krakow, ...", "Zakopane ...")
+        toks = sn.split()
+        if toks:
+            res = _lookup_pl_tok(toks[0])
+            if res:
+                return res[0], res[1], res[2], res[3], s_clean, inv_id
+        return None
+
+    cache_file = (raw_cache / "nacpoland_commons.jsonl") if raw_cache else None
+    recs = _fetch_commons_matched_titles(
+        _NAC_CATS,
+        lambda t, cc: match_nac(t, cc) is not None,
+        cache_file,
+        "nacpoland",
+        exclude_cats={"Category:PD-Art (NAC)", "Category:Images removed from NAC"},
+    )
+    existing_pids = _load_existing_pageids(out_dir, ["warsawaerials", "polandgeoportal", "europeana"])
+    buckets = defaultdict(list)
+    seen = set()
+    allowed_mimes = {"image/jpeg", "image/png", "image/tiff"}
+    for r in recs:
+        pid = str(r.get("pageid") or "").strip()
+        if not pid or pid in seen or pid in existing_pids:
+            continue
+        mime = str(r.get("mime") or "").lower()
+        if mime not in allowed_mimes:
+            continue
+        w, h = int(r.get("w") or 0), int(r.get("h") or 0)
+        if w < 400 or h < 300:
+            continue
+        lic = clean_str(str(r.get("lic") or ""), max_len=40)
+        if not _WEHRLI_OPEN_LIC_RE.search(lic):
+            continue
+        raw_url = str(r.get("url") or "").split("?", 1)[0]
+        if not raw_url.startswith(WM_ORIG_PREFIX):
+            continue
+        m = match_nac(str(r.get("title") or ""), "")
+        if not m:
+            continue
+        lat, lng, place, cc, s_clean, inv_id = m
+        dt_raw = re.sub(r"<[^>]+>", " ", str(r.get("dt") or ""))
+        dt_raw = re.sub(r"date\s+QS:.*$", "", dt_raw, flags=re.I).strip()
+        yr = extract_year(dt_raw) or extract_year_from_title(s_clean)
+        if yr and (yr < 1880 or yr > 1999):
+            continue
+        yr_lbl = str(yr) if yr else (clean_str(dt_raw, max_len=24) or "1910–1989")
+        packed = _pack_wm_img_key(raw_url, mime)
+        if not packed:
+            continue
+        img_key, rule_key = packed
+        cname = _NAC_CCS.get(cc, cc)
+        disp_subj = clean_str(s_clean, max_len=145)
+        if not disp_subj:
+            continue
+        notes_parts = [f"{place}, {cname}" if place.lower() != cname.lower() else cname]
+        if inv_id:
+            notes_parts.append(f"NAC {inv_id}")
+        notes_parts.append(f"Narodowe Archiwum Cyfrowe ({lic})")
+        notes = clean_str(" · ".join(notes_parts), max_len=300)
+        seen.add(pid)
+        buckets[(lat, lng)].append([pid, disp_subj, yr_lbl, yr, notes, w, h, img_key, rule_key])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "nacpoland",
+        "title": "Narodowe Archiwum Cyfrowe — National Digital Archives of Poland (1910–1989)",
+        "shortTitle": "NAC Poland (National Digital Archives)",
+        "badge": "NAC",
+        "city": "Warsaw, Kraków, Vilnius, Lviv, Lublin, Gdynia, Garwolin, Pinsk & Poland",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Images_from_Narodowe_Archiwum_Cyfrowe",
+        "publisher": "Narodowe Archiwum Cyfrowe — National Digital Archives of Poland (via Wikimedia Commons)",
+        "rights": (
+            "Public Domain and CC0 archival photographs (1910–1989) from Poland's National Digital Archives "
+            "(Narodowe Archiwum Cyfrowe, incl. Koncern IKC and Wojskowa Agencja Fotograficzna) via Wikimedia Commons. "
+            "City-level locations geocoded via GeoNames cities500 (CC BY 4.0)."
+        ),
+        "center": [52.0, 20.5],
+        "zoom": 5,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": 17157,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": WM_URL_RULES,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -36060,6 +37092,9 @@ BUILDERS = {
     "lyongadagne": build_lyongadagne,
     "schwarzenbach": build_schwarzenbach,
     "mittelholzer": build_mittelholzer,
+    "kitlv": build_kitlv,
+    "matson": build_matson,
+    "nacpoland": build_nacpoland,
 }
 
 

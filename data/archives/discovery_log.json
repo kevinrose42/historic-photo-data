@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-24T15:41:00Z",
+  "updatedAt": "2026-12-26T16:45:00Z",
   "entries": [
     {
       "date": "2026-12-01",
@@ -3063,6 +3063,40 @@
       "url": "https://www.data.gouv.fr/datasets/memoire-fonds-photographiques-de-la-mpp/",
       "status": "rejected",
       "reason": "memoire_mpp.csv has 13,114/21,053 restricted rights and open-licensed rows are predominantly modern 2011–2025 photos (fails Gates 1 & 3); Marseille 205Fi/87Fi/89Fi totals only 271 geolocated photos across 87 unique coordinates (fails Gate 2); Givors WFS has only 50 features; Côtes d'Armor postcard inventory lacks coordinates & image URLs; GLAMHACK26 swisstopo has only 280 geolocated photos; AGOL Map Tours (Balboa 70, Orlando 28, Old_Photos_HK 150, Annapolis 321, Thonon 230, FOTO_1980 41, Marti 19/7) fall below Gate 2 minimum."
+    },
+    {
+      "date": "2026-12-26",
+      "slug": "kitlv",
+      "name": "KITLV / Leiden University Libraries — Southeast Asia, India & Caribbean (1860s–1940s)",
+      "url": "https://commons.wikimedia.org/wiki/Category:Media_contributed_by_KITLV",
+      "status": "added",
+      "count": 2573,
+      "reason": "Public Domain & CC BY 4.0 historical photographs (1856–1930) from Leiden University Libraries (KITLV) across 234 GeoNames cities500 locations in Indonesia, India, Singapore, Malaysia, Suriname, Japan, China, Thailand, Myanmar, Philippines & Sri Lanka (non-photos/studio portraits filtered out; 30/30 live thumb.wikimedia.org images verified HTTP 200 in headless Chromium)."
+    },
+    {
+      "date": "2026-12-26",
+      "slug": "matson",
+      "name": "Library of Congress — G. Eric & Edith Matson Collection (Middle East & East Africa, 1898–1946)",
+      "url": "https://commons.wikimedia.org/wiki/Category:Matson_Collection_in_the_Library_of_Congress",
+      "status": "added",
+      "count": 10429,
+      "reason": "No known copyright restrictions / Public Domain photographs (1889–1961) by the American Colony Photo Department & G. Eric & Edith Matson across 174 GeoNames cities500 locations in 14 countries (Israel, Palestine, Jordan, Egypt, Lebanon, Syria, Iraq, Turkey, Sudan, Uganda, Tanzania, Kenya, Greece & Cyprus; color lantern slides excluded; deduplicated against loccommons; 30/30 live thumb.wikimedia.org images verified HTTP 200 in headless Chromium)."
+    },
+    {
+      "date": "2026-12-26",
+      "slug": "nacpoland",
+      "name": "Narodowe Archiwum Cyfrowe — National Digital Archives of Poland (1910–1989)",
+      "url": "https://commons.wikimedia.org/wiki/Category:Images_from_Narodowe_Archiwum_Cyfrowe",
+      "status": "added",
+      "count": 2557,
+      "reason": "Public Domain & CC0 archival photographs (1911–1992, incl. Koncern IKC and Wojskowa Agencja Fotograficzna) across 212 GeoNames cities500 locations in Poland, Lithuania, Belarus, Ukraine, Italy & Central/Eastern Europe using Polish-safe ł->l transliteration and preposition-anchored geocoding (PD-Art excluded; 30/30 live thumb.wikimedia.org images verified HTTP 200 in headless Chromium)."
+    },
+    {
+      "date": "2026-12-26",
+      "name": "Turn 39 Rejected Leads (World's Transportation Commission, CALMIT Historical Nebraska, Edmonton 5ups-7xwm, SCCGov yg9r-68zi, France MEAE, Egypt/Orsi-Halbherr AGOL, CdS Archivio Fotografico, Old_Photo_points, DIL_1950_High, HistoricalAerialsSC)",
+      "url": "https://commons.wikimedia.org/wiki/Category:World%27s_Transportation_Commission",
+      "status": "rejected",
+      "reason": "World's Transportation Commission (840 files, 761 >=400px) yielded only 404 geocoded photos across 103 locations (below Gate 2 minimum 500/150); CALMIT Historical Nebraska (1986–1992 print books) warns third-party image credits require separate permission (fails Gate 3); Edmonton 5ups-7xwm & SCCGov yg9r-68zi lack point coordinates; France MEAE license is not specified / HTML portal only; AGOL Servizio_di_mappa_Archivio_fotografico_Egitto requires HTTP 499 token; CdS_Archivio_Fotografico (34 polylines) & Old_Photo_points (15 points) fall below Gate 2; DIL_1950_High uses internal UNC paths; HistoricalAerialsSC uses Mr.Sid polygons with 100-250 features."
     }
   ]
 }
