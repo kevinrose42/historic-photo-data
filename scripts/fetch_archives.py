@@ -36833,6 +36833,781 @@ def build_nacpoland(out_dir: Path, raw_cache: Path | None) -> dict:
     return write_archive(out_dir, payload)
 
 
+# ---------------------------------------------------------------------------
+# 262. Wereldmuseum Amsterdam (Tropenmuseum) — Indonesia, SE Asia, Africa & Caribbean (1860s–1980s)
+# ---------------------------------------------------------------------------
+_TROPEN_CCS = {
+    "ID": "Indonesia", "SR": "Suriname", "IN": "India", "LK": "Sri Lanka", "MY": "Malaysia",
+    "SG": "Singapore", "TH": "Thailand", "VN": "Vietnam", "PH": "Philippines", "MM": "Myanmar",
+    "KH": "Cambodia", "CN": "China", "JP": "Japan", "KR": "South Korea", "TW": "Taiwan",
+    "HK": "Hong Kong", "MO": "Macau", "PK": "Pakistan", "BD": "Bangladesh", "NP": "Nepal",
+    "AF": "Afghanistan", "IR": "Iran", "IQ": "Iraq", "SY": "Syria", "LB": "Lebanon",
+    "JO": "Jordan", "PS": "Palestine", "IL": "Israel", "TR": "Turkey", "EG": "Egypt",
+    "MA": "Morocco", "DZ": "Algeria", "TN": "Tunisia", "LY": "Libya", "SD": "Sudan",
+    "ET": "Ethiopia", "KE": "Kenya", "TZ": "Tanzania", "UG": "Uganda", "GH": "Ghana",
+    "NG": "Nigeria", "SN": "Senegal", "BF": "Burkina Faso", "ML": "Mali", "CI": "Ivory Coast",
+    "CM": "Cameroon", "CD": "DR Congo", "CG": "Congo", "ZA": "South Africa", "AO": "Angola",
+    "MZ": "Mozambique", "MG": "Madagascar", "CW": "Curaçao", "AW": "Aruba", "SX": "Sint Maarten",
+    "BQ": "Caribbean Netherlands", "CU": "Cuba", "HT": "Haiti", "JM": "Jamaica",
+    "BR": "Brazil", "AR": "Argentina", "PE": "Peru", "MX": "Mexico", "CO": "Colombia",
+    "CL": "Chile", "GY": "Guyana", "GF": "French Guiana", "YE": "Yemen", "SA": "Saudi Arabia",
+    "OM": "Oman", "PG": "Papua New Guinea", "TL": "Timor-Leste", "UZ": "Uzbekistan",
+}
+_TROPEN_EXONYMS = {
+    "batavia": (-6.1751, 106.8650, "Jakarta (Batavia)", "ID"),
+    "djakarta": (-6.1751, 106.8650, "Jakarta", "ID"),
+    "weltevreden": (-6.1754, 106.8272, "Jakarta (Weltevreden)", "ID"),
+    "meester cornelis": (-6.2150, 106.8700, "Jakarta (Jatinegara)", "ID"),
+    "tanjung priok": (-6.1045, 106.8805, "Tanjung Priok (Jakarta)", "ID"),
+    "tandjong priok": (-6.1045, 106.8805, "Tanjung Priok (Jakarta)", "ID"),
+    "bandoeng": (-6.9175, 107.6191, "Bandung", "ID"),
+    "soerabaja": (-7.2575, 112.7521, "Surabaya", "ID"),
+    "soerakarta": (-7.5755, 110.8243, "Surakarta (Solo)", "ID"),
+    "djokjakarta": (-7.7956, 110.3695, "Yogyakarta", "ID"),
+    "jogjakarta": (-7.7956, 110.3695, "Yogyakarta", "ID"),
+    "buitenzorg": (-6.5971, 106.8060, "Bogor (Buitenzorg)", "ID"),
+    "cheribon": (-6.7063, 108.5570, "Cirebon", "ID"),
+    "tjierebon": (-6.7063, 108.5570, "Cirebon", "ID"),
+    "koetaradja": (5.5483, 95.3238, "Banda Aceh (Kutaraja)", "ID"),
+    "kotaradja": (5.5483, 95.3238, "Banda Aceh (Kutaraja)", "ID"),
+    "fort de kock": (-0.3056, 100.3692, "Bukittinggi (Fort de Kock)", "ID"),
+    "boekittinggi": (-0.3056, 100.3692, "Bukittinggi", "ID"),
+    "menado": (1.4748, 124.8421, "Manado", "ID"),
+    "bandjermasin": (-3.3194, 114.5908, "Banjarmasin", "ID"),
+    "borobudur": (-7.6079, 110.2038, "Borobudur", "ID"),
+    "baraboedoer": (-7.6079, 110.2038, "Borobudur", "ID"),
+    "prambanan": (-7.7520, 110.4915, "Prambanan", "ID"),
+    "dieng": (-7.2042, 109.9089, "Dieng Plateau", "ID"),
+    "hollandia": (-2.5916, 140.6690, "Jayapura (Hollandia)", "ID"),
+    "merauke": (-8.4932, 140.4018, "Merauke", "ID"),
+    "benkoelen": (-3.7928, 102.2608, "Bengkulu", "ID"),
+    "telukbetung": (-5.4480, 105.2660, "Bandar Lampung", "ID"),
+    "teloekbetoeng": (-5.4480, 105.2660, "Bandar Lampung", "ID"),
+    "soekaboemi": (-6.9277, 106.9300, "Sukabumi", "ID"),
+    "garoet": (-7.2279, 107.9087, "Garut", "ID"),
+    "poerwokerto": (-7.4243, 109.2302, "Purwokerto", "ID"),
+    "tjilatjap": (-7.7279, 109.0059, "Cilacap", "ID"),
+    "singaradja": (-8.1120, 115.0882, "Singaraja", "ID"),
+    "madioen": (-7.6298, 111.5239, "Madiun", "ID"),
+    "pasoeroean": (-7.6453, 112.9075, "Pasuruan", "ID"),
+    "djombang": (-7.5459, 112.2331, "Jombang", "ID"),
+    "modjokerto": (-7.4664, 112.4338, "Mojokerto", "ID"),
+    "koedoes": (-6.8048, 110.8405, "Kudus", "ID"),
+    "koepang": (-10.1772, 123.6070, "Kupang", "ID"),
+    "kualakapuas": (-3.0091, 114.3876, "Kuala Kapuas", "ID"),
+    "kuala kapuas": (-3.0091, 114.3876, "Kuala Kapuas", "ID"),
+    "djambi": (-1.6101, 103.6131, "Jambi", "ID"),
+    "pakanbaroe": (0.5071, 101.4478, "Pekanbaru", "ID"),
+    "sawahloento": (-0.6836, 100.7793, "Sawahlunto", "ID"),
+    "bindjei": (3.6001, 98.4854, "Binjai", "ID"),
+    "brastagi": (3.1869, 98.5048, "Berastagi", "ID"),
+    "calcutta": (22.5726, 88.3639, "Kolkata (Calcutta)", "IN"),
+    "bombay": (19.0760, 72.8777, "Mumbai (Bombay)", "IN"),
+    "madras": (13.0827, 80.2707, "Chennai (Madras)", "IN"),
+    "benares": (25.3176, 82.9739, "Varanasi (Benares)", "IN"),
+    "rangoon": (16.8661, 96.1951, "Yangon (Rangoon)", "MM"),
+    "saigon": (10.8231, 106.6297, "Ho Chi Minh City (Saigon)", "VN"),
+    "canton": (23.1291, 113.2644, "Guangzhou (Canton)", "CN"),
+    "peking": (39.9042, 116.4074, "Beijing (Peking)", "CN"),
+    "tientsin": (39.3434, 117.3616, "Tianjin (Tientsin)", "CN"),
+    "constantinople": (41.0082, 28.9784, "Istanbul", "TR"),
+    "smyrna": (38.4237, 27.1428, "Izmir (Smyrna)", "TR"),
+    "gizeh": (29.9792, 31.1342, "Giza", "EG"),
+    "leopoldville": (-4.4419, 15.2663, "Kinshasa", "CD"),
+    "paramaribo": (5.8520, -55.2038, "Paramaribo", "SR"),
+    "nieuw nickerie": (5.9261, -56.9730, "Nieuw Nickerie", "SR"),
+    "albina": (5.4979, -54.0552, "Albina", "SR"),
+    "moengo": (5.6141, -54.4012, "Moengo", "SR"),
+    "marienburg": (5.8758, -55.0419, "Mariënburg", "SR"),
+    "willemstad": (12.1224, -68.8824, "Willemstad", "CW"),
+    "oranjestad": (12.5092, -70.0086, "Oranjestad", "AW"),
+    "philipsburg": (18.0296, -63.0458, "Philipsburg", "SX"),
+    "kralendijk": (12.1500, -68.2667, "Kralendijk", "BQ"),
+    "malakka": (2.1896, 102.2501, "Malacca", "MY"),
+    "bandaneira": (-4.5270, 129.8980, "Banda Neira", "ID"),
+    "banda neira": (-4.5270, 129.8980, "Banda Neira", "ID"),
+    "banda aceh": (5.5483, 95.3238, "Banda Aceh", "ID"),
+    "saparua": (-3.5750, 128.6500, "Saparua", "ID"),
+    "toba": (2.6845, 98.8756, "Lake Toba", "ID"),
+    "kintamani": (-8.2422, 115.3600, "Kintamani", "ID"),
+    "ubud": (-8.5069, 115.2625, "Ubud", "ID"),
+    "medan": (3.5952, 98.6722, "Medan", "ID"),
+    "semarang": (-6.9667, 110.4167, "Semarang", "ID"),
+    "palembang": (-2.9761, 104.7754, "Palembang", "ID"),
+    "padang": (-0.9471, 100.4172, "Padang", "ID"),
+    "makassar": (-5.1477, 119.4327, "Makassar", "ID"),
+    "malang": (-7.9666, 112.6326, "Malang", "ID"),
+    "magelang": (-7.4797, 110.2177, "Magelang", "ID"),
+    "denpasar": (-8.6705, 115.2126, "Denpasar", "ID"),
+    "ambon": (-3.6954, 128.1814, "Ambon", "ID"),
+    "ternate": (0.7893, 127.3877, "Ternate", "ID"),
+    "manokwari": (-0.8615, 134.0620, "Manokwari", "ID"),
+    "sabang": (5.8933, 95.3214, "Sabang", "ID"),
+    "salatiga": (-7.3305, 110.5084, "Salatiga", "ID"),
+    "kediri": (-7.8480, 112.0178, "Kediri", "ID"),
+    "tegal": (-6.8694, 109.1402, "Tegal", "ID"),
+    "pekalongan": (-6.8898, 109.6753, "Pekalongan", "ID"),
+    "blitar": (-8.0955, 112.1609, "Blitar", "ID"),
+    "balikpapan": (-1.2379, 116.8529, "Balikpapan", "ID"),
+    "samarinda": (-0.4948, 117.1436, "Samarinda", "ID"),
+    "pontianak": (-0.0263, 109.3425, "Pontianak", "ID"),
+    "probolinggo": (-7.7543, 113.2159, "Probolinggo", "ID"),
+    "pangkalpinang": (-2.1316, 106.1169, "Pangkalpinang", "ID"),
+    "tarakan": (3.3000, 117.6333, "Tarakan", "ID"),
+    "sibolga": (1.7427, 98.7792, "Sibolga", "ID"),
+    "pematangsiantar": (2.9595, 99.0687, "Pematangsiantar", "ID"),
+    "bukittinggi": (-0.3056, 100.3692, "Bukittinggi", "ID"),
+    "singaraja": (-8.1120, 115.0882, "Singaraja", "ID"),
+    "mataram": (-8.5833, 116.1167, "Mataram", "ID"),
+    "kupang": (-10.1772, 123.6070, "Kupang", "ID"),
+    "gorontalo": (0.5435, 123.0568, "Gorontalo", "ID"),
+    "kendari": (-3.9985, 122.5130, "Kendari", "ID"),
+    "palu": (-0.9003, 119.8780, "Palu", "ID"),
+    "poso": (-1.3959, 120.7524, "Poso", "ID"),
+    "sorong": (-0.8762, 131.2558, "Sorong", "ID"),
+    "biak": (-1.1767, 136.0820, "Biak", "ID"),
+    "fakfak": (-2.9317, 132.3017, "Fakfak", "ID"),
+    "makale": (-3.0970, 119.8520, "Makale (Tana Toraja)", "ID"),
+    "harau": (-0.1110, 100.6640, "Harau Valley", "ID"),
+    "serdang": (3.5400, 98.8700, "Deli Serdang", "ID"),
+}
+_TROPEN_SKIP = {
+    "java", "bali", "sumatra", "borneo", "sulawesi", "celebes", "papua", "moluccas", "timor", "flores",
+    "lombok", "sumbawa", "kalimantan", "irian", "suriname", "surinam", "india", "china", "japan", "egypt",
+    "africa", "asia", "america", "europe", "dutch", "netherlands", "holland", "colonial", "indies",
+    "indonesia", "indonesie", "nederlands", "indie", "model", "model town", "new town", "old town",
+    "vereeniging", "vereniging", "dessa", "masai", "concordia", "dessie", "mekele", "mek ele",
+    "khalkhal", "seri kembangan", "kembangan", "reunion", "pelgrim", "mekka", "mecca", "medina",
+    "batang", "solo", "nias", "bara", "bima", "gowa", "pati", "deli", "gayo", "tali", "dana", "mana",
+    "kayu", "desa", "kali", "bela", "tana", "rana", "kila", "pola", "mora", "saba", "daba", "nana",
+    "mori", "kasa", "masa", "rasa", "dasa", "sari", "hari", "dari", "mari", "lari", "pari", "tari",
+    "gali", "wali", "sali", "kota", "baru", "lama", "taman", "banda", "batu", "padi", "sawah", "bata",
+    "samo", "tapi", "juga", "sama", "beda", "kini", "sana", "sini", "situ", "tadi", "lagi", "maka",
+    "lalu", "pada", "oleh", "voor", "naar", "door", "over", "onder", "tussen", "langs", "nabij", "rond",
+    "achter", "tijdens", "circa", "unknown", "onbekend", "grote", "groote", "kleine", "oude", "nieuwe",
+    "hoog", "laag", "lang", "kort", "zwart", "blauw", "groen", "geel", "rood", "mensen", "groep",
+    "vrouw", "vrouwen", "mannen", "kinderen", "kind", "dorp", "stad", "land", "berg", "rivier", "meer",
+    "kust", "eiland", "straat", "brug", "huis", "huizen", "kerk", "moskee", "tempel", "paleis", "markt",
+    "haven", "station", "school", "ziekenhuis", "tuin", "park", "veld", "bosch", "woud", "boom", "bomen",
+    "water", "boot", "schip", "prauw", "proa", "auto", "trein", "tram", "fiets", "paard", "olifant",
+    "vogel", "bloem", "plant", "rijst", "tabak", "koffie", "thee", "suiker", "rubber", "katoen", "olie",
+    "steenkool", "hout", "steen", "ijzer", "glas", "kampong", "pasar", "kraton", "gunung", "goenoeng",
+    "pulao", "poelau", "tanah", "soengai", "sungai", "teluk", "selat", "kabupaten", "regentschap",
+    "residentie", "afdeling", "district", "provincie", "boven", "beneden", "binnen", "buiten",
+    "collectie", "tropenmuseum", "museum", "wereldmuseum", "stichting", "nationaal", "wereldculturen",
+    "tmnr", "view", "views", "scene", "house", "street", "river", "mountain", "forest", "village",
+    "town", "city", "port", "bridge", "boat", "ship", "market", "temple", "church", "mosque", "palace",
+    "garden", "road", "lake", "island", "coast", "beach", "hill", "hospital", "work", "working",
+    "people", "woman", "women", "girl", "boy", "child", "children", "family", "missionary", "protestant",
+    "catholic", "roman", "native", "local", "traditional", "dance", "dancer", "dancers", "ceremony",
+    "wedding", "funeral", "festival", "procession", "music", "musician", "harvest", "planting", "fishing",
+    "east", "north", "south", "central", "upper", "lower", "main", "great", "holy", "king", "queen",
+    "sultan", "radja", "raja", "prince", "princes", "princess", "chief", "priest", "monk", "soldier",
+    "soldiers", "army", "police", "officer", "expedition", "expeditie", "camp", "kamp", "hut", "pile",
+    "stilts", "roof", "wall", "door", "window", "interior", "exterior", "panorama", "aerial", "luchtfoto",
+    "gezicht", "zicht", "opname", "foto", "photo", "plate", "glass", "kanaal", "baai", "kaap", "hoek",
+    "punt", "laan", "plein", "gracht", "kade", "pier", "fabriek", "plantage", "onderneming", "spoor",
+    "spoorweg", "lijn", "bouw", "aanleg", "opening", "bezoek", "jong", "meisje", "jongen", "ouders",
+    "inheemse", "indische", "javaanse", "balinese", "maleise", "chinese", "arabische", "europese",
+    "turkse", "perzische", "afrikaanse", "surinaamse", "papoea", "papuan", "dajak", "dayak", "batak",
+    "minangkabau", "toraja", "makassar", "bugis", "ambon", "molukse", "atjeh", "aceh", "soenda", "sunda",
+    "madura", "madoera", "maluku", "minahasa", "lampung", "riau", "banten", "priangan", "preanger",
+    "kedoe", "banyumas", "besoeki", "nieuws", "pers", "reclame", "tentoonstelling", "paviljoen", "kunst",
+    "metaal", "aardewerk", "mand", "doek", "kleed", "kleding", "zwaard", "lans", "schild", "drum", "gong",
+    "gamelan", "wajang", "wayang", "kris", "mask", "masker", "statue", "beeld", "relief", "poort", "toren",
+    "koepel", "zuil", "altaar", "graf", "graven", "klooster", "kapel", "synagoge", "stupa", "pagode",
+    "fort", "kasteel", "burcht", "militair", "marine", "leger", "kantoor", "bank", "hotel", "winkel",
+    "cafe", "club", "theater", "bioscoop", "bibliotheek", "universiteit", "resident", "gouverneur",
+    "generaal", "burgemeester", "dokter", "zuster", "broeder", "pater", "dominee", "leraar", "leerling",
+    "malakka", "brunei", "sarawak", "sabah", "ceylon", "formosa", "siam", "birma", "burma", "perzie",
+    "mesopotamie", "palestina", "syrie", "libanon", "jordanie", "arabie", "yemen", "abessinie",
+    "rhodesie", "tanganyika", "nyasaland", "goudkust", "ivoorkust", "soedan", "dahomey", "oppervolta",
+    "kamerun", "kameroen", "kongo", "congo", "madagaskar", "mauritius", "reunion", "comoren",
+    "seychellen", "zanzibar", "hindoestan", "bengalen", "punjab", "kasjmir", "kashmir", "kasjmier",
+    "nepal", "tibet", "mongolie", "siberie", "turkestan", "anatolie", "armenie", "koerdistan", "levant",
+    "maghreb", "sahara", "sahel", "nederland", "wereld", "royal", "tropical", "institute", "object",
+    "objectnumber", "beheer", "dienst", "handel", "nijverheid", "landbouw", "scheepvaart", "spoorwegen",
+    "gemeente", "regering", "koningin", "koning", "prins", "prinses", "minister", "directeur", "ingenieur",
+    "kapitein", "majoor", "kolonel", "soldaat", "personeel", "arbeiders", "werkers", "boeren", "vissers",
+    "kooplieden", "handelaren", "pelgrims", "gasten", "saint", "sainte", "santo", "santa", "porto",
+    "puerto", "villa", "monte", "cerro", "lago", "playa", "isla", "cabo", "boca", "casa", "plaza",
+    "calle", "pueblo", "vale", "serra", "mata", "campo", "barra", "ponta", "baia", "ilha", "grand",
+    "grande", "petit", "petite", "vieux", "vieille", "belle", "bonne", "blanc", "blanche", "noire",
+    "rouge", "bleue", "verte", "jaune", "grise", "brune", "willem", "hendrik", "pieter", "johan",
+    "gerrit", "cornelis", "jacob", "anton", "frans", "karel", "louis", "wilhelmina", "juliana", "beatrix",
+    "sophie", "maria", "elisabeth", "elizabeth", "margaret", "bezoekt", "vertrek", "aankomst", "sluiting",
+    "heropening", "tocht", "reis", "inspectie", "vergadering", "plechtigheid", "ceremonie", "optreden",
+    "voorstelling", "uitvoering", "feestdag", "viering", "herdenking", "inwijding", "onthulling",
+    "uitreiking", "onderscheiding", "benoeming", "afscheid", "installatie", "begrafenis", "huwelijk",
+    "kleding", "dracht", "haar", "baard", "sieraad", "ketting", "armband", "ring", "kroon", "turban",
+    "tulband", "sarong", "batik", "ikat", "songket", "kebaya", "slendang", "hoofddoek", "muts", "helm",
+    "schoen", "sandalen", "mand", "korf", "vaas", "kruik", "schaal", "bord", "lepel", "bijl", "ploeg",
+    "spade", "wiel", "wagen", "koets", "riksja", "becak", "draagstoel", "hangmat", "tent", "loods",
+    "schuur", "stal", "woning", "bungalow", "bazar", "toko", "warung", "kiosk", "kraam", "bron",
+    "fontein", "bassin", "vijver", "keuken", "oven", "vuur", "rook", "houtskool", "lamp", "licht",
+    "klok", "vlag", "banner", "vaandel", "teken", "letter", "schrift", "boek", "brief", "kaart", "plan",
+    "geld", "munt", "biljet", "zegel", "ster", "kruis", "palm", "kokos", "bamboe", "rotan", "riet",
+    "gras", "koren", "tarwe", "mais", "cassave", "banaan", "mango", "papaja", "ananas", "citrus", "peper",
+    "kruidnagel", "nootmuskaat", "kaneel", "vanille", "cacao", "kapok", "sisal", "hennep", "jute", "zijde",
+    "leer", "hoorn", "ivoor", "schelp", "koraal", "parel", "edelsteen", "omgeving", "straatgezicht",
+    "stadsgezicht", "dorpsgezicht", "havengezicht", "panoramisch", "overzicht", "voorgevel", "achtergevel",
+    "zijgevel", "hoofdingang", "ingang", "uitgang", "binnenplaats", "binnenhof", "voorplein", "marktplein",
+    "stadhuis", "raadhuis", "gerechtsgebouw", "postkantoor", "telegraaf", "douane", "kazerne", "gevangenis",
+    "waterput", "waterval", "watertoren", "vuurtoren", "spoorbrug", "verkeersbrug", "hangbrug", "ophaalbrug",
+    "aanlegsteiger", "droogdok", "scheepswerf", "suikerfabriek", "rijstpellerij", "rubberfabriek",
+    "theefabriek", "koffiefabriek", "zagerij", "tabaksplantage", "theeplantage", "koffieplantage",
+    "rubberplantage", "suikerplantage", "oliebron", "boortoren", "tinmijn", "steenkolenmijn", "goudmijn",
+    "diamantmijn", "begraafplaats", "kerkhof", "monument", "standbeeld", "gedenkteken", "triomfboog",
+    "poortgebouw", "minaret", "moskeeen", "tempels", "kerken", "huizen", "kampongs", "sawahs", "tuinen",
+    "parken", "bergen", "rivieren", "meren", "eilanden", "stranden", "bossen", "velden", "wegen", "bruggen",
+    "schepen", "boten", "prauwen", "treinen", "trams", "autos", "karren", "wagens", "paarden", "koeien",
+    "karbouwen", "olifanten", "palmen", "bloemen", "vruchten", "planten", "dieren", "vogels", "vissen",
+    "jongens", "meisjes", "families", "groepen", "soldaten", "matrozen", "agenten", "koelies",
+    "tussen", "zonder", "eerste", "tweede", "derde", "vierde", "vijfde", "laatste", "andere", "eigen",
+    "bepaalde", "bekende", "beroemde", "belangrijke", "bijzondere", "gewone", "speciale", "algemene",
+    "nationale", "internationale", "koninklijke", "gemeentelijke", "provinciale", "stedelijke",
+    "landelijke", "tropische", "oosterse", "westerse", "noordelijke", "zuidelijke", "centrale", "lokale",
+    "regionale", "historische", "moderne", "klassieke", "antieke", "traditionele", "religieuze",
+    "christelijke", "islamitische", "hindoe", "boeddhistische", "joodse", "roomse", "protestantse",
+    "katholieke", "nederlandse", "engelse", "franse", "duitse", "portugese", "spaanse", "italiaanse",
+    "russische", "belgische", "zweedse", "deense", "noorse", "zwitserse", "poolse", "griekse", "turkse",
+    "egyptische", "indische", "chinese", "japanse", "koreaanse", "vietnamese", "thaise", "birmese",
+    "maleisische", "singaporese", "filipijnse", "australische", "amerikaanse", "canadese", "mexicaanse",
+    "braziliaanse", "argentijnse", "peruaanse", "chileense", "colombiaanse", "venezolaanse", "cubaanse",
+    "jamaicaanse", "marokkaanse", "algerijnse", "tunesische", "libische", "ethiopische", "keniaanse",
+    "tanzaniaanse", "ghaanse", "nigeriaanse", "senegalese", "congolees", "zuidafrikaanse", "putih",
+    "hitam", "merah", "besar", "kecil", "tengah", "utara", "selatan", "barat", "timur", "para",
+    "yang", "akan", "dengan", "untuk", "atau", "sudah", "belum", "telah", "sedang", "masih", "hanya",
+    "sejak", "hingga", "sampai", "sekitar", "antara", "sebuah", "seorang", "suatu", "semua", "banyak",
+    "beberapa", "sangat", "lebih", "paling", "tidak", "bukan", "mungkin", "seperti", "bahwa", "karena",
+    "sebab", "tetapi", "namun", "melainkan", "sedangkan", "sementara", "sebelum", "sesudah", "setelah",
+    "ketika", "sewaktu", "apabila", "kalau", "meskipun", "walaupun", "supaya", "agar", "kamp", "maju",
+    "jaya", "raya", "baru", "kencana", "mulia", "indah", "agung", "utama", "prima", "makmur", "sejahtera",
+    "model", "garden", "liberty", "victoria", "george", "henry", "charles", "mary", "union", "progress",
+}
+_TROPEN_NON_PHOTO_RE = re.compile(
+    r"\b(objectnumber|portret|groepsportret|studioportret|portrait|studio|schilderij|painting|tekening|pentekening|"
+    r"drawing|lithograph|lithografie|gravure|prent|kaart|plattegrond|map|diagram|relief|reliefs|beeld|borstbeeld|"
+    r"statue|sculptuur|masker|mask|textiel|batik|songket|ikat|munt|coin|zegel|stamp|brief|letter|document|boek|"
+    r"book|poster|affiche|sample|kris|wapen|zwaard|vaas|kruik|pot|kom|mand|pop|poppen|puppet|weefsel|weven|"
+    r"weefgetouw|voorwerp|ornament|sieraad|amulet|talisman|fles|doos|kist|trommel|pijp|kam|dolken|schild|boog|pijl|bijl|lepel)\b",
+    re.I,
+)
+
+
+def build_tropenmuseum(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[262/264] Building Wereldmuseum Amsterdam (Tropenmuseum) — Indonesia, SE Asia, Africa & Caribbean...", flush=True)
+    gn_idx = _load_geonames_cities500_translit(raw_cache, set(_TROPEN_CCS.keys()), min_pop=10000)
+    best_tok: dict[str, tuple[int, str, float, float, str]] = {}
+    for (k, cc), (lat, lng, disp, pop) in gn_idx.items():
+        if k in _TROPEN_SKIP:
+            continue
+        prev = best_tok.get(k)
+        if prev is None or pop > prev[0]:
+            best_tok[k] = (pop, cc, lat, lng, disp)
+
+    def match_tropen(title: str, _cc: str) -> tuple[float, float, str, str, str, str] | None:
+        s = _WM_EXT_RE.sub("", title[5:] if title.startswith("File:") else title).replace("_", " ").strip()
+        if _TROPEN_NON_PHOTO_RE.search(s):
+            return None
+        tmnr_m = re.search(r"(?:TMnr|TM-)\s*([0-9A-Za-z\-]+)", s, re.I)
+        tmnr = f"TMnr {tmnr_m.group(1)}" if tmnr_m else ""
+        s_disp = re.sub(r"\bCOLLECTIE TROPENMUSEUM\b", " ", s, flags=re.I)
+        s_disp = re.sub(r"Tropenmuseum Royal Tropical Institute\s*\(objectnummer[-:\s]*[0-9A-Za-z\-]+\)", " ", s_disp, flags=re.I)
+        s_disp = re.sub(r"Collectie NMvWereldculturen,?\s*TM-[0-9A-Za-z\-]+,?\s*(?:Repronegatief\s*)?", " ", s_disp, flags=re.I)
+        s_disp = re.sub(r"-\s*Collectie stichting Nationaal Museum van Wereldculturen.*$", "", s_disp, flags=re.I)
+        s_disp = re.sub(r"\bTMnr\s*[0-9A-Za-z\-]+.*$", "", s_disp, flags=re.I)
+        s_disp = re.sub(r"\s+", " ", s_disp).strip(" -.,;:'\"")
+        if len(s_disp) < 6:
+            return None
+        sn = _norm_pl_token(s_disp)
+        toks = sn.split()
+        for n in (3, 2, 1):
+            for i in range(len(toks) - n + 1):
+                g = " ".join(toks[i:i + n])
+                if n == 1 and (len(g) < 5 or g in _TROPEN_SKIP):
+                    continue
+                if g in _TROPEN_EXONYMS:
+                    lat, lng, disp, cc = _TROPEN_EXONYMS[g]
+                    return lat, lng, disp, cc, s_disp, tmnr
+                if g in _TROPEN_SKIP:
+                    continue
+                if g in best_tok:
+                    pop, cc, lat, lng, disp = best_tok[g]
+                    if n == 1 and pop < 50000:
+                        continue
+                    if cc in ("PK", "BD", "IN", "CN") and pop < 200000:
+                        continue
+                    if cc == "PK" and "model" in g:
+                        continue
+                    if cc == "ET" and disp == "Dessie" and not re.search(r"ethiop|abessin", sn):
+                        continue
+                    if n == 2 and pop < 30000:
+                        continue
+                    return lat, lng, disp, cc, s_disp, tmnr
+        return None
+
+    cache_file = (raw_cache / "tropenmuseum_commons.jsonl") if raw_cache else None
+    recs = _fetch_commons_matched_titles(
+        [("Category:Images from the Tropenmuseum", "", "Tropenmuseum")],
+        lambda t, cc: match_tropen(t, cc) is not None,
+        cache_file,
+        "tropenmuseum",
+    )
+    existing_pids = _load_existing_pageids(out_dir, ["kitlv", "nationaalarchief", "smvk", "leowehrli", "schwarzenbach", "mittelholzer", "matson"])
+    buckets = defaultdict(list)
+    seen: set[str] = set()
+    seen_tmnr: set[str] = set()
+    allowed_mimes = {"image/jpeg", "image/png", "image/tiff"}
+    for r in recs:
+        pid = str(r.get("pageid") or "").strip()
+        if not pid or pid in seen or pid in existing_pids:
+            continue
+        mime = str(r.get("mime") or "").lower()
+        if mime not in allowed_mimes:
+            continue
+        w, h = int(r.get("w") or 0), int(r.get("h") or 0)
+        if w < 400 or h < 250:
+            continue
+        lic = clean_str(str(r.get("lic") or ""), max_len=40)
+        if not _WEHRLI_OPEN_LIC_RE.search(lic) or re.search(r"\b(NC|ND)\b", lic, re.I):
+            continue
+        raw_url = str(r.get("url") or "").split("?", 1)[0]
+        if not raw_url.startswith(WM_ORIG_PREFIX):
+            continue
+        m = match_tropen(str(r.get("title") or ""), "")
+        if not m:
+            continue
+        lat, lng, place, cc, s_disp, tmnr = m
+        if tmnr and tmnr in seen_tmnr:
+            continue
+        if r.get("lat") is not None and r.get("lng") is not None:
+            try:
+                nlat, nlng = round(float(r["lat"]), 5), round(float(r["lng"]), 5)
+                if -90 <= nlat <= 90 and -180 <= nlng <= 180 and (nlat != 0 or nlng != 0):
+                    lat, lng = nlat, nlng
+            except (TypeError, ValueError):
+                pass
+        dt_raw = re.sub(r"<[^>]+>", " ", str(r.get("dt") or ""))
+        dt_raw = re.sub(r"date\s+QS:.*$", "", dt_raw, flags=re.I).strip()
+        yr = extract_year(dt_raw) or extract_year_from_title(s_disp)
+        if yr and (yr < 1850 or yr > 1999):
+            continue
+        if not yr and re.search(r"\b(20[0-2]\d|1[0-7]\d{2}|18[0-4]\d)\b", dt_raw):
+            continue
+        yr_lbl = str(yr) if yr else (clean_str(dt_raw, max_len=24) or "19th–20th c.")
+        packed = _pack_wm_img_key(raw_url, mime)
+        if not packed:
+            continue
+        img_key, rule_key = packed
+        cname = _TROPEN_CCS.get(cc, cc)
+        disp_subj = clean_str(s_disp, max_len=140)
+        display_title = clean_str(f"{place} — {disp_subj}" if place.lower() not in disp_subj.lower() else disp_subj, max_len=155)
+        notes_parts = [f"{place}, {cname}" if place.lower() != cname.lower() else cname]
+        if tmnr:
+            notes_parts.append(tmnr)
+        artist = clean_str(str(r.get("artist") or ""), max_len=55)
+        if artist and artist.lower() not in ("anonymous", "unknown", "onbekend", "tropenmuseum"):
+            notes_parts.append(artist)
+        notes_parts.append(f"Wereldmuseum Amsterdam / Tropenmuseum ({lic})")
+        notes = clean_str(" · ".join(notes_parts), max_len=300)
+        seen.add(pid)
+        if tmnr:
+            seen_tmnr.add(tmnr)
+        buckets[(lat, lng)].append([pid, display_title, yr_lbl, yr, notes, w, h, img_key, rule_key])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "tropenmuseum",
+        "title": "Wereldmuseum Amsterdam (Tropenmuseum) — Indonesia, SE Asia, Africa & Caribbean (1860s–1980s)",
+        "shortTitle": "Tropenmuseum (SE Asia, Africa & Caribbean)",
+        "badge": "TM",
+        "city": "Indonesia, Suriname, India, Egypt, South Africa, Malaysia, East Africa & 40+ Countries",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Images_from_the_Tropenmuseum",
+        "publisher": "Wereldmuseum Amsterdam / Tropenmuseum (via Wikimedia Commons)",
+        "rights": (
+            "Public Domain and CC BY-SA 3.0 historical photographs (1860s–1980s) from the Tropenmuseum "
+            "(Stichting Nationaal Museum van Wereldculturen / Wereldmuseum Amsterdam) via Wikimedia Commons. "
+            "City-level locations geocoded via GeoNames cities500 (CC BY 4.0)."
+        ),
+        "center": [-2.5, 110.0],
+        "zoom": 4,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": 51509,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": WM_URL_RULES,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 263. Library of Congress — John Margolies Roadside America Archive (1972–1998)
+# ---------------------------------------------------------------------------
+_MARGOLIES_STATES = {
+    "alabama": "AL", "ala": "AL", "alaska": "AK", "arizona": "AZ", "ariz": "AZ", "arkansas": "AR", "ark": "AR",
+    "california": "CA", "calif": "CA", "colorado": "CO", "colo": "CO", "connecticut": "CT", "conn": "CT",
+    "delaware": "DE", "del": "DE", "florida": "FL", "fla": "FL", "georgia": "GA", "ga": "GA",
+    "hawaii": "HI", "idaho": "ID", "illinois": "IL", "ill": "IL", "indiana": "IN", "ind": "IN",
+    "iowa": "IA", "kansas": "KS", "kan": "KS", "kans": "KS", "kentucky": "KY", "ky": "KY",
+    "louisiana": "LA", "la": "LA", "maine": "ME", "maryland": "MD", "md": "MD",
+    "massachusetts": "MA", "mass": "MA", "michigan": "MI", "mich": "MI", "minnesota": "MN", "minn": "MN",
+    "mississippi": "MS", "miss": "MS", "missouri": "MO", "mo": "MO", "montana": "MT", "mont": "MT",
+    "nebraska": "NE", "neb": "NE", "nebr": "NE", "nevada": "NV", "nev": "NV",
+    "new hampshire": "NH", "n h": "NH", "new jersey": "NJ", "n j": "NJ", "new mexico": "NM", "n m": "NM",
+    "new york": "NY", "n y": "NY", "north carolina": "NC", "n c": "NC", "north dakota": "ND", "n d": "ND",
+    "ohio": "OH", "oklahoma": "OK", "okla": "OK", "oregon": "OR", "ore": "OR", "oreg": "OR",
+    "pennsylvania": "PA", "pa": "PA", "penn": "PA", "rhode island": "RI", "r i": "RI",
+    "south carolina": "SC", "s c": "SC", "south dakota": "SD", "s d": "SD", "tennessee": "TN", "tenn": "TN",
+    "texas": "TX", "tex": "TX", "utah": "UT", "vermont": "VT", "vt": "VT", "virginia": "VA", "va": "VA",
+    "washington": "WA", "wash": "WA", "west virginia": "WV", "w va": "WV", "wisconsin": "WI", "wis": "WI",
+    "wisc": "WI", "wyoming": "WY", "wyo": "WY", "district of columbia": "DC", "d c": "DC",
+}
+_MARGOLIES_ST_ALT = "|".join(
+    sorted([re.escape(k) for k in {
+        "Alabama", "Ala.", "Alaska", "Arizona", "Ariz.", "Arkansas", "Ark.", "California", "Calif.", "Calif",
+        "Colorado", "Colo.", "Connecticut", "Conn.", "Delaware", "Del.", "Florida", "Fla.", "Georgia", "Ga.",
+        "Hawaii", "Idaho", "Illinois", "Ill.", "Indiana", "Ind.", "Iowa", "Kansas", "Kan.", "Kans.",
+        "Kentucky", "Ky.", "Louisiana", "La.", "Maine", "Maryland", "Md.", "Massachusetts", "Mass.",
+        "Michigan", "Mich.", "Minnesota", "Minn.", "Mississippi", "Miss.", "Missouri", "Mo.",
+        "Montana", "Mont.", "Nebraska", "Neb.", "Nebr.", "Nevada", "Nev.", "New Hampshire", "N.H.",
+        "New Jersey", "N.J.", "New Mexico", "N.M.", "New York", "N.Y.", "North Carolina", "N.C.",
+        "North Dakota", "N.D.", "Ohio", "Oklahoma", "Okla.", "Oregon", "Ore.", "Oreg.",
+        "Pennsylvania", "Pa.", "Penn.", "Rhode Island", "R.I.", "South Carolina", "S.C.",
+        "South Dakota", "S.D.", "Tennessee", "Tenn.", "Texas", "Tex.", "Utah", "Vermont", "Vt.",
+        "Virginia", "Va.", "Washington", "Wash.", "West Virginia", "W.Va.", "Wisconsin", "Wis.", "Wisc.",
+        "Wyoming", "Wyo.", "District of Columbia", "D.C.",
+    }], key=len, reverse=True)
+)
+_MARGOLIES_LOC_RE = re.compile(
+    rf",\s*([^,()]+?),\s*({_MARGOLIES_ST_ALT})(?:\.?\s+LCCN\d+|\.?\s*\(|\.?\s*$)",
+    re.I,
+)
+_GEONAMES_US_ALL_CACHE: dict[tuple[str, str], tuple[int, float, float, str]] | None = None
+
+
+def _load_geonames_us_all_states(raw_cache: Path | None) -> dict[tuple[str, str], tuple[int, float, float, str]]:
+    global _GEONAMES_US_ALL_CACHE
+    if _GEONAMES_US_ALL_CACHE is not None:
+        return _GEONAMES_US_ALL_CACHE
+    tmp_ctx = None
+    if raw_cache:
+        zp = raw_cache / "geonames" / "US.zip"
+    else:
+        tmp_ctx = tempfile.TemporaryDirectory(prefix="marg_gn_")
+        zp = Path(tmp_ctx.name) / "US.zip"
+    zp.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        if not zp.exists():
+            fetch_bytes(f"{GEONAMES_DUMP_BASE}/US.zip", cache_file=zp, timeout=120)
+        idx: dict[tuple[str, str], tuple[int, float, float, str]] = {}
+        with zipfile.ZipFile(zp) as zf:
+            with zf.open("US.txt") as fh:
+                for raw in fh:
+                    p = raw.decode("utf-8", errors="ignore").split("\t")
+                    if len(p) < 15 or p[6] != "P":
+                        continue
+                    if p[7] not in ("PPL", "PPLA", "PPLA2", "PPLA3", "PPLC", "PPLX", "PPLQ", "PPLF"):
+                        continue
+                    st = p[10].upper()
+                    if len(st) != 2:
+                        continue
+                    try:
+                        lat, lng = float(p[4]), float(p[5])
+                        pop = int(p[14]) if p[14].isdigit() else 0
+                    except ValueError:
+                        continue
+                    disp = p[1].strip()
+                    score = pop + (100000 if p[7].startswith("PPLA") else 0) + (50000 if p[7] == "PPL" else 0)
+                    for nm in [disp, p[2].strip()]:
+                        k = _norm_pl_token(nm)
+                        if len(k) < 2:
+                            continue
+                        prev = idx.get((st, k))
+                        if prev is None or score > prev[0]:
+                            idx[(st, k)] = (score, round(lat, 5), round(lng, 5), disp)
+        _GEONAMES_US_ALL_CACHE = idx
+        return idx
+    finally:
+        if tmp_ctx is not None:
+            tmp_ctx.cleanup()
+
+
+def build_margolies(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[263/264] Building Library of Congress — John Margolies Roadside America (1972–1998)...", flush=True)
+    us_idx = _load_geonames_us_all_states(raw_cache)
+
+    def parse_loc(title: str) -> tuple[float, float, str, str, str, str] | None:
+        if "(cropped)" in title.lower():
+            return None
+        s = _WM_EXT_RE.sub("", title[5:] if title.startswith("File:") else title).replace("_", " ").strip()
+        m_lc = re.search(r"LCCN(\d+)", s, re.I)
+        lccn = f"LCCN {m_lc.group(1)}" if m_lc else ""
+        s_disp = re.sub(r"\s+LCCN\d+.*$", "", s, flags=re.I).strip(" ,;-.")
+        m = _MARGOLIES_LOC_RE.search(s)
+        if not m:
+            return None
+        city_raw = m.group(1).strip()
+        st_raw = _norm_pl_token(m.group(2))
+        st_abbr = _MARGOLIES_STATES.get(st_raw)
+        if not st_abbr:
+            return None
+        city_k = _norm_pl_token(city_raw)
+        city_k_clean = re.sub(r"^(?:near|north of|south of|east of|west of|vicinity of)\s+", "", city_k)
+        for cand in (city_k, city_k_clean, city_k_clean.replace("beach", "").strip()):
+            if (st_abbr, cand) in us_idx:
+                _, lat, lng, disp = us_idx[(st_abbr, cand)]
+                return lat, lng, disp, st_abbr, s_disp, lccn
+        return None
+
+    cache_file = (raw_cache / "margolies_commons.jsonl") if raw_cache else None
+    recs = _fetch_commons_matched_titles(
+        [("Category:PD-Margolies", "US", "United States")],
+        lambda t, cc: parse_loc(t) is not None,
+        cache_file,
+        "margolies",
+    )
+    existing_pids = _load_existing_pageids(out_dir, ["loccommons", "naraarchives", "habshaer"])
+    buckets = defaultdict(list)
+    seen: set[str] = set()
+    seen_lccn: set[str] = set()
+    allowed_mimes = {"image/jpeg", "image/png", "image/tiff"}
+    for r in recs:
+        pid = str(r.get("pageid") or "").strip()
+        if not pid or pid in seen or pid in existing_pids:
+            continue
+        mime = str(r.get("mime") or "").lower()
+        if mime not in allowed_mimes:
+            continue
+        w, h = int(r.get("w") or 0), int(r.get("h") or 0)
+        if w < 400 or h < 250:
+            continue
+        lic = clean_str(str(r.get("lic") or ""), max_len=40)
+        if not _WEHRLI_OPEN_LIC_RE.search(lic) or re.search(r"\b(NC|ND)\b", lic, re.I):
+            continue
+        raw_url = str(r.get("url") or "").split("?", 1)[0]
+        if not raw_url.startswith(WM_ORIG_PREFIX):
+            continue
+        m = parse_loc(str(r.get("title") or ""))
+        if not m:
+            continue
+        lat, lng, city, st_abbr, s_disp, lccn = m
+        if lccn and lccn in seen_lccn:
+            continue
+        if r.get("lat") is not None and r.get("lng") is not None:
+            try:
+                nlat, nlng = round(float(r["lat"]), 5), round(float(r["lng"]), 5)
+                if 18.0 <= nlat <= 72.0 and -180.0 <= nlng <= -64.0:
+                    lat, lng = nlat, nlng
+            except (TypeError, ValueError):
+                pass
+        dt_raw = re.sub(r"<[^>]+>", " ", str(r.get("dt") or ""))
+        dt_raw = re.sub(r"date\s+QS:.*$", "", dt_raw, flags=re.I).strip()
+        yr = extract_year(dt_raw) or extract_year_from_title(s_disp)
+        if yr is None or yr < 1965 or yr > 1999:
+            continue
+        packed = _pack_wm_img_key(raw_url, mime)
+        if not packed:
+            continue
+        img_key, rule_key = packed
+        place = f"{city}, {st_abbr}"
+        display_title = clean_str(s_disp, max_len=155)
+        notes_parts = [place]
+        if lccn:
+            notes_parts.append(lccn)
+        notes_parts.append("John Margolies Roadside America Archive")
+        notes_parts.append(f"Library of Congress ({lic})")
+        notes = clean_str(" · ".join(notes_parts), max_len=300)
+        seen.add(pid)
+        if lccn:
+            seen_lccn.add(lccn)
+        buckets[(lat, lng)].append([pid, display_title, str(yr), yr, notes, w, h, img_key, rule_key])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "margolies",
+        "title": "Library of Congress — John Margolies Roadside America Archive (1972–1998)",
+        "shortTitle": "John Margolies Roadside America (LOC)",
+        "badge": "JMR",
+        "city": "United States (48 States — Diners, Motels, Neon Signs, Theaters & Gas Stations)",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/Category:PD-Margolies",
+        "publisher": "Library of Congress Prints & Photographs Division (via Wikimedia Commons)",
+        "rights": (
+            "Public Domain (No Known Copyright Restrictions) color architectural photographs (1972–1998) from "
+            "the John Margolies Roadside America Photograph Archive at the Library of Congress, via Wikimedia Commons. "
+            "City-level locations geocoded via GeoNames US (CC BY 4.0) with Wikimedia Commons GPS overrides."
+        ),
+        "center": [39.5, -98.35],
+        "zoom": 4,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": 8824,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": WM_URL_RULES,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 264. Het Utrechts Archief — Utrecht & Dutch Railways Historic Archive (1860s–1993)
+# ---------------------------------------------------------------------------
+_HUA_OPEN_LIC_RE = re.compile(r"(CC\s*BY|CC0|Public\s*domain|PD-|PDM)", re.I)
+_HUA_NON_PHOTO_RE = re.compile(
+    r"\b(portret|portrait|kaart|map|plattegrond|blueprint|bouwtekening|tekening|drawing|prent|gravure|"
+    r"ets|litho|schilderij|painting|aquarel|watercolor|oorkonde|charter|akte|brief|letter|document|"
+    r"wapen|zegel|poster|affiche|reclame|advertentie|menukaart|boek|manuscript|ontwerp|opstand|"
+    r"doorsnede|bestek|dienstregeling|spoorboekje|stamboom|certificaat|diploma|penning|munt|biljet|"
+    r"folder|brochure|krant|tijdschrift|prentbriefkaart|gravures|lithografie|boekwerk|getuigschrift|medaille|"
+    r"spoorboek|grafiek|diagram|tabel|handtekening|stempel|dwarsdoorsnede|doorsnedes|bovenaanzicht|vooraanzicht|silhouet|reproductie)\b",
+    re.I,
+)
+_HUA_SKIP = {
+    "nederland", "holland", "utrecht provincie", "huis", "stad", "dorp", "noord", "zuid", "oost", "west",
+    "werk", "zien", "gaan", "zijn", "doen", "komen", "geven", "maken", "houden", "leggen", "stellen",
+    "nemen", "vinden", "lopen", "rijden", "varen", "vliegen", "bouwen", "slopen", "branden", "spelen",
+    "een", "het", "van", "der", "den", "des", "de", "in", "op", "aan", "met", "bij", "door", "over",
+}
+
+
+_HUA_NON_PHOTO_ARTIST_RE = re.compile(
+    r"(tekenaar|graficus|schilder|graveur|lithograaf|etser|cartograaf|prentmaker|aquarellist|illustrator|kunstenaar|ontwerper)",
+    re.I,
+)
+
+
+def build_utrechtsarchief(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[264/264] Building Het Utrechts Archief — Utrecht & Dutch Railways Historic Archive (1860s–1993)...", flush=True)
+    gn_idx = _load_geonames_cities500_translit(raw_cache, {"NL"}, min_pop=1000)
+    nl_tok: dict[str, tuple[int, float, float, str]] = {}
+    for (k, _cc), (lat, lng, disp, pop) in gn_idx.items():
+        if k in _HUA_SKIP or len(k) < 4:
+            continue
+        prev = nl_tok.get(k)
+        if prev is None or pop > prev[0]:
+            nl_tok[k] = (pop, lat, lng, disp)
+
+    def match_hua(title: str, _cc: str) -> tuple[float, float, str, str, str] | None:
+        s = _WM_EXT_RE.sub("", title[5:] if title.startswith("File:") else title).replace("_", " ").strip()
+        if _HUA_NON_PHOTO_RE.search(s):
+            return None
+        if re.search(r"\b(1[0-7]\d{2}|18[0-4]\d|20[0-2]\d)\b", s):
+            return None
+        hua_m = re.match(r"^(HUA-\d+)-(.+)$", s, re.I)
+        hua_id = hua_m.group(1).upper() if hua_m else ""
+        s_disp = hua_m.group(2).strip() if hua_m else s
+        sn = _norm_pl_token(s_disp)
+        for m in re.finditer(r"\bte\s+([a-z]+(?:\s+[a-z]+){0,2})", sn):
+            ws = m.group(1).split()
+            for n in (3, 2, 1):
+                if len(ws) >= n:
+                    g = " ".join(ws[:n])
+                    if g in nl_tok:
+                        _, lat, lng, disp = nl_tok[g]
+                        return lat, lng, disp, s_disp, hua_id
+        return None
+
+    cache_file = (raw_cache / "hua_commons.jsonl") if raw_cache else None
+    recs = _fetch_commons_matched_titles(
+        [("Category:Images from Het Utrechts Archief", "NL", "Netherlands")],
+        lambda t, cc: match_hua(t, cc) is not None,
+        cache_file,
+        "utrechtsarchief",
+    )
+    existing_pids = _load_existing_pageids(out_dir, ["oldams", "rcenetherlands", "nationaalarchief", "alkmaararchief"])
+    buckets = defaultdict(list)
+    seen: set[str] = set()
+    seen_hua: set[str] = set()
+    allowed_mimes = {"image/jpeg", "image/png", "image/tiff"}
+    for r in recs:
+        pid = str(r.get("pageid") or "").strip()
+        if not pid or pid in seen or pid in existing_pids:
+            continue
+        mime = str(r.get("mime") or "").lower()
+        if mime not in allowed_mimes:
+            continue
+        w, h = int(r.get("w") or 0), int(r.get("h") or 0)
+        if w < 400 or h < 250:
+            continue
+        lic = clean_str(str(r.get("lic") or ""), max_len=40)
+        if not _HUA_OPEN_LIC_RE.search(lic) or re.search(r"\b(NC|ND)\b", lic, re.I):
+            continue
+        artist_chk = str(r.get("artist") or "")
+        if _HUA_NON_PHOTO_ARTIST_RE.search(artist_chk):
+            continue
+        desc_chk = str(r.get("desc") or "")
+        if _HUA_NON_PHOTO_RE.search(desc_chk):
+            continue
+        raw_url = str(r.get("url") or "").split("?", 1)[0]
+        if not raw_url.startswith(WM_ORIG_PREFIX):
+            continue
+        m = match_hua(str(r.get("title") or ""), "NL")
+        if not m:
+            continue
+        lat, lng, place, s_disp, hua_id = m
+        hua_num = int(hua_id.split("-")[1]) if hua_id.startswith("HUA-") and hua_id.split("-")[1].isdigit() else -1
+        # Keep only genuine photographs: Dutch Railways / NS photo series (HUA-150000..199999)
+        if not (150000 <= hua_num < 200000):
+            continue
+        if hua_id and hua_id in seen_hua:
+            continue
+        if r.get("lat") is not None and r.get("lng") is not None:
+            try:
+                nlat, nlng = round(float(r["lat"]), 5), round(float(r["lng"]), 5)
+                if 50.5 <= nlat <= 53.7 and 3.2 <= nlng <= 7.3:
+                    lat, lng = nlat, nlng
+            except (TypeError, ValueError):
+                pass
+        dt_raw = re.sub(r"<[^>]+>", " ", str(r.get("dt") or ""))
+        dt_raw = re.sub(r"date\s+QS:.*$", "", dt_raw, flags=re.I).strip()
+        yr = extract_year(dt_raw) or extract_year_from_title(s_disp)
+        if yr is None or yr < 1850 or yr > 1999:
+            continue
+        packed = _pack_wm_img_key(raw_url, mime)
+        if not packed:
+            continue
+        img_key, rule_key = packed
+        display_title = clean_str(s_disp, max_len=155)
+        notes_parts = [f"{place}, Netherlands"]
+        if hua_id:
+            notes_parts.append(hua_id)
+        notes_parts.append(f"Het Utrechts Archief ({lic})")
+        notes = clean_str(" · ".join(notes_parts), max_len=300)
+        seen.add(pid)
+        if hua_id:
+            seen_hua.add(hua_id)
+        buckets[(lat, lng)].append([pid, display_title, str(yr), yr, notes, w, h, img_key, rule_key])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "utrechtsarchief",
+        "title": "Het Utrechts Archief — Utrecht & Dutch Railways Historic Archive (1860s–1993)",
+        "shortTitle": "Het Utrechts Archief (Netherlands & Rail)",
+        "badge": "HUA",
+        "city": "Utrecht, Rotterdam, Amsterdam, Amersfoort, Arnhem, Eindhoven, Zwolle & Netherlands",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Images_from_Het_Utrechts_Archief",
+        "publisher": "Het Utrechts Archief (via Wikimedia Commons)",
+        "rights": (
+            "Public Domain, CC0, PDM-owner, and CC BY 4.0 historical photographs (1860s–1993) from Het Utrechts Archief "
+            "(incl. the Dutch National Railway / NS archival photography collection) via Wikimedia Commons. "
+            "City-level locations geocoded via GeoNames cities500 (CC BY 4.0)."
+        ),
+        "center": [52.0907, 5.1214],
+        "zoom": 8,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": 29036,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": WM_URL_RULES,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -37095,6 +37870,9 @@ BUILDERS = {
     "kitlv": build_kitlv,
     "matson": build_matson,
     "nacpoland": build_nacpoland,
+    "tropenmuseum": build_tropenmuseum,
+    "margolies": build_margolies,
+    "utrechtsarchief": build_utrechtsarchief,
 }
 
 
