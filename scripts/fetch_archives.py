@@ -37608,6 +37608,752 @@ def build_utrechtsarchief(out_dir: Path, raw_cache: Path | None) -> dict:
     return write_archive(out_dir, payload)
 
 
+# ---------------------------------------------------------------------------
+# 265. Médiathèque du patrimoine et de la photographie (France & World, 1890s–1970s)
+# ---------------------------------------------------------------------------
+_MPP_CCS = {
+    "FR": "France", "BE": "Belgium", "LU": "Luxembourg", "NL": "Netherlands", "CH": "Switzerland",
+    "DE": "Germany", "IT": "Italy", "ES": "Spain", "PT": "Portugal", "GB": "United Kingdom",
+    "MA": "Morocco", "DZ": "Algeria", "TN": "Tunisia", "CM": "Cameroon", "GR": "Greece",
+    "MK": "North Macedonia", "AL": "Albania", "RS": "Serbia", "RO": "Romania", "BG": "Bulgaria",
+    "HU": "Hungary", "AT": "Austria", "PL": "Poland", "CZ": "Czechia", "SK": "Slovakia",
+    "HR": "Croatia", "SI": "Slovenia", "BA": "Bosnia and Herzegovina", "ME": "Montenegro",
+    "XK": "Kosovo", "GE": "Georgia", "AM": "Armenia", "SY": "Syria", "LB": "Lebanon",
+    "EG": "Egypt", "VN": "Vietnam", "KH": "Cambodia", "LA": "Laos", "MG": "Madagascar",
+    "SN": "Senegal", "ML": "Mali", "CI": "Côte d'Ivoire", "BF": "Burkina Faso", "NE": "Niger",
+    "TD": "Chad", "GA": "Gabon", "CG": "Congo", "CD": "DR Congo", "BJ": "Benin",
+    "TG": "Togo", "GN": "Guinea", "MR": "Mauritania", "TR": "Turkey", "RU": "Russia",
+    "UA": "Ukraine",
+}
+_MPP_LOW_POP_CCS = {"CM", "MA", "DZ", "TN", "MK", "AL", "RS", "ME", "BA", "GR", "MG", "SN", "ML", "BF", "GA", "CG", "BJ", "TG", "GN"}
+_MPP_EXONYMS = {
+    "athenes": (37.98381, 23.72754, "Athens", "GR"),
+    "salonique": (40.64006, 22.94442, "Thessaloniki", "GR"),
+    "fes": (34.03313, -5.00028, "Fez", "MA"),
+    "fez": (34.03313, -5.00028, "Fez", "MA"),
+    "casablanca": (33.57311, -7.58984, "Casablanca", "MA"),
+    "tanger": (35.75947, -5.83395, "Tangier", "MA"),
+    "meknes": (33.89352, -5.54727, "Meknes", "MA"),
+    "marrakech": (31.62947, -7.98108, "Marrakesh", "MA"),
+    "rabat": (34.02088, -6.84165, "Rabat", "MA"),
+    "alger": (36.75377, 3.05876, "Algiers", "DZ"),
+    "oran": (35.69694, -0.63306, "Oran", "DZ"),
+    "constantine": (36.365, 6.61472, "Constantine", "DZ"),
+    "tunis": (36.80649, 10.18153, "Tunis", "TN"),
+    "bizerte": (37.27442, 9.87391, "Bizerte", "TN"),
+    "sfax": (34.74056, 10.76028, "Sfax", "TN"),
+    "yaounde": (3.84803, 11.50208, "Yaoundé", "CM"),
+    "douala": (4.05106, 9.76787, "Douala", "CM"),
+    "garoua": (9.30143, 13.39771, "Garoua", "CM"),
+    "maroua": (10.59095, 14.31593, "Maroua", "CM"),
+    "ngaoundere": (7.31667, 13.58333, "Ngaoundéré", "CM"),
+    "bipindi": (3.08333, 10.41667, "Bipindi", "CM"),
+    "bana": (5.14655, 10.27545, "Bana", "CM"),
+    "ebodenkou": (2.93333, 9.91667, "Kribi", "CM"),
+    "kribi": (2.93725, 9.90765, "Kribi", "CM"),
+    "doume": (4.23333, 13.45, "Doumé", "CM"),
+    "cernareka": (41.35167, 22.34583, "Karpi (Cernareka)", "MK"),
+    "karpi": (41.35167, 22.34583, "Karpi", "MK"),
+    "bitola": (41.03143, 21.33474, "Bitola", "MK"),
+    "monastir": (41.03143, 21.33474, "Bitola (Monastir)", "MK"),
+    "constantinople": (41.00824, 28.97836, "Istanbul", "TR"),
+    "beyrouth": (33.89379, 35.50178, "Beirut", "LB"),
+    "damas": (33.51381, 36.27653, "Damascus", "SY"),
+    "alep": (36.2021, 37.13426, "Aleppo", "SY"),
+    "le caire": (30.04442, 31.23571, "Cairo", "EG"),
+    "alexandrie": (31.20009, 29.91874, "Alexandria", "EG"),
+    "saigon": (10.8231, 106.62966, "Ho Chi Minh City (Saigon)", "VN"),
+    "hanoi": (21.02776, 105.83416, "Hanoi", "VN"),
+    "nieuport bains": (51.1489, 2.7192, "Nieuwpoort-Bad", "BE"),
+    "nieuport": (51.1301, 2.7513, "Nieuwpoort", "BE"),
+    "ypres": (50.8511, 2.8857, "Ypres", "BE"),
+    "bruges": (51.20935, 3.2247, "Bruges", "BE"),
+    "gand": (51.05434, 3.71742, "Ghent", "BE"),
+    "anvers": (51.21945, 4.40246, "Antwerp", "BE"),
+    "liege": (50.63256, 5.57967, "Liège", "BE"),
+    "bruxelles": (50.85034, 4.35171, "Brussels", "BE"),
+    "louvain": (50.87984, 4.70052, "Leuven", "BE"),
+    "courtrai": (50.82803, 3.26487, "Kortrijk", "BE"),
+    "ostende": (51.21543, 2.92866, "Ostend", "BE"),
+    "malines": (51.02588, 4.47754, "Mechelen", "BE"),
+    "dixmude": (51.03344, 2.86485, "Diksmuide", "BE"),
+    "agrigente": (37.31109, 13.57655, "Agrigento", "IT"),
+    "venise": (45.44085, 12.31552, "Venice", "IT"),
+    "florence": (43.76956, 11.25581, "Florence", "IT"),
+    "rome": (41.90278, 12.49637, "Rome", "IT"),
+    "naples": (40.85177, 14.26812, "Naples", "IT"),
+    "milan": (45.4642, 9.19, "Milan", "IT"),
+    "turin": (45.07031, 7.68686, "Turin", "IT"),
+    "syracuse": (37.07547, 15.28659, "Syracuse", "IT"),
+    "palerme": (38.11569, 13.36127, "Palermo", "IT"),
+    "cologne": (50.93753, 6.96028, "Cologne", "DE"),
+    "mayence": (49.99286, 8.24725, "Mainz", "DE"),
+    "treves": (49.74999, 6.63714, "Trier", "DE"),
+    "aix la chapelle": (50.77535, 6.08389, "Aachen", "DE"),
+    "geneve": (46.20439, 6.14316, "Geneva", "CH"),
+    "lausanne": (46.51965, 6.63227, "Lausanne", "CH"),
+    "bale": (47.5596, 7.58858, "Basel", "CH"),
+    "bucarest": (44.42677, 26.10254, "Bucharest", "RO"),
+    "belgrade": (44.78657, 20.44892, "Belgrade", "RS"),
+    "londres": (51.50722, -0.12758, "London", "GB"),
+    "barcelone": (41.38506, 2.1734, "Barcelona", "ES"),
+    "lisbonne": (38.72225, -9.13934, "Lisbon", "PT"),
+}
+_MPP_PLACE_RE = re.compile(
+    r"\s+-\s+([^/\n()]{3,48}?)\s*(?:\([^)]*\)\s*)?\s+-\s+M[ée]diath[èe]que\s+(?:de l['’]architecture|du patrimoine)(?:\s+et\s+de\s+la\s+photographie)?",
+    re.I,
+)
+_MPP_ALT_RE = re.compile(
+    r"^([A-ZÀ-Ü][A-Za-zÀ-ü'’ -]{2,35}?)\s*\([^)]+\)\s*M[ée]diath[èe]que\s+du\s+patrimoine",
+    re.I,
+)
+_MPP_SKIP = {
+    "bains", "france", "bretagne", "normandie", "alsace", "lorraine", "champagne", "picardie",
+    "flandre", "artois", "savoie", "auvergne", "provence", "languedoc", "gascogne", "bearn",
+    "corse", "maroc", "algerie", "tunisie", "cameroun", "grece", "belgique", "italie", "suisse",
+    "allemagne", "espagne", "portugal", "russie", "roumanie", "serbie", "albanie", "macedoine",
+    "place", "rue", "pont", "eglise", "chateau", "maison", "hotel", "fort", "camp", "port",
+    "bois", "mont", "val", "croix", "vue", "tour", "parc", "gare", "nord", "est", "sud", "ouest",
+    "centre", "ville", "village", "ferme", "abbaye", "cathedrale", "chapelle", "palais",
+    "porte", "cour", "jardin", "facade", "detail", "interieur", "exterieur", "ensemble",
+    "cheval", "groupe", "soldats", "officier", "portrait", "femme", "homme", "enfant",
+    "batiment principal", "frontiere", "montagne", "plage", "foret", "riviere", "canal",
+    "route", "chemin", "cote", "ile", "saint", "sainte", "notre dame", "beau", "belle",
+    "grand", "grande", "petit", "petite", "vieux", "vieille", "neuf", "neuve",
+    "montigny", "thur", "environs", "somme", "aisne", "oise", "marne", "meuse", "vosges",
+}
+_MPP_NON_PHOTO_RE = re.compile(
+    r"\b(dessin|drawing|plan|carte|map|gravure|engraving|lithographie|estampe|tableau|peinture|"
+    r"painting|aquarelle|watercolor|manuscrit|charte|document|affiche|poster|croquis|releve|"
+    r"relev[ée]|coupe|elevation|[ée]l[ée]vation|maquette|armoiries|blason|sceau|monnaie|m[ée]daille|"
+    r"vitrail|statue|buste|tableau|tapisserie|broderie|manuscrits|couverture|page\s+\d+|reproduction|"
+    r"signature|cropped)\b",
+    re.I,
+)
+
+
+def build_mppfrance(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[265/267] Building Médiathèque du patrimoine et de la photographie (MPP, 1890s–1970s)...", flush=True)
+    gn = _load_geonames_cities500_translit(raw_cache, set(_MPP_CCS.keys()), min_pop=500)
+    # Build fast name -> best candidate map (prefer FR unless non-FR exonym or higher-pop match in African/Balkan/Med countries)
+    by_name: dict[str, tuple[float, float, str, str, int]] = {}
+    for (k, cc), (lat, lng, disp, pop) in gn.items():
+        min_p = 500 if cc in _MPP_LOW_POP_CCS else (1000 if cc in ("FR", "BE", "CH", "LU") else 5000)
+        if pop < min_p:
+            continue
+        score = pop + (500000 if cc == "FR" else 0) + (200000 if cc in ("CM", "MA", "DZ", "TN", "BE") else 0)
+        prev = by_name.get(k)
+        if prev is None or score > prev[4]:
+            by_name[k] = (lat, lng, disp, cc, score)
+
+    def parse_mpp(title: str) -> tuple[float, float, str, str, str, str] | None:
+        tl = title.lower()
+        if "(cropped)" in tl or _MPP_NON_PHOTO_RE.search(title):
+            return None
+        s = _WM_EXT_RE.sub("", title[5:] if title.startswith("File:") else title).replace("_", " ").strip()
+        m_inv = re.search(r"\b(AP[A-Z0-9]{4,})\b", s)
+        inv = m_inv.group(1) if m_inv else ""
+        if inv.upper().startswith("APMH"):
+            return None
+        m = _MPP_PLACE_RE.search(s)
+        cand_raw = ""
+        if m:
+            cand_raw = m.group(1).split(" - ")[-1].strip(" .,:;")
+        else:
+            m2 = _MPP_ALT_RE.match(s)
+            if m2:
+                cand_raw = m2.group(1).strip(" .,:;")
+            else:
+                return None
+        # Also handle "Cernareka (anciennement) ; Karpi (actuellement)"
+        if ";" in cand_raw:
+            cand_raw = cand_raw.split(";")[0].strip()
+        k = _norm_pl_token(cand_raw)
+        if not k or len(k) < 3 or k in _MPP_SKIP:
+            return None
+        # Check exonyms first
+        if k in _MPP_EXONYMS:
+            lat, lng, disp, cc = _MPP_EXONYMS[k]
+        elif k in by_name:
+            lat, lng, disp, cc, _ = by_name[k]
+        else:
+            # Try stripping leading "la ", "le ", "les ", "l "
+            k2 = re.sub(r"^(?:la|le|les|l)\s+", "", k)
+            if k2 in _MPP_EXONYMS:
+                lat, lng, disp, cc = _MPP_EXONYMS[k2]
+            elif k2 in by_name and len(k2) >= 4:
+                lat, lng, disp, cc, _ = by_name[k2]
+            else:
+                return None
+        # Build clean display title (drop trailing "- Médiathèque ...")
+        s_disp = re.sub(r"\s*-\s*M[ée]diath[èe]que\s+(?:de l['’]architecture|du patrimoine).*$", "", s, flags=re.I).strip(" ,;-.")
+        s_disp = re.sub(r"\s+M[ée]diath[èe]que\s+du\s+patrimoine.*$", "", s_disp, flags=re.I).strip(" ,;-.")
+        s_disp = re.sub(r"^E\s+glise\b", "Église", s_disp)
+        return lat, lng, disp, cc, s_disp, inv
+
+    cache_file = (raw_cache / "mppfrance_commons.jsonl") if raw_cache else None
+    recs = _fetch_commons_matched_titles(
+        [("Category:Images from the Médiathèque du patrimoine et de la photographie", "FR", "France")],
+        lambda t, cc: parse_mpp(t) is not None,
+        cache_file,
+        "mppfrance",
+    )
+    existing_pids = _load_existing_pageids(
+        out_dir, ["francemh", "fondspochard", "saintmaur", "hautsdeseine", "lyongadagne"]
+    )
+    buckets = defaultdict(list)
+    seen: set[str] = set()
+    seen_inv: set[str] = set(existing_pids)
+    allowed_mimes = {"image/jpeg", "image/png", "image/tiff"}
+    for r in recs:
+        pid = str(r.get("pageid") or "").strip()
+        if not pid or pid in seen or pid in existing_pids:
+            continue
+        mime = str(r.get("mime") or "").lower()
+        if mime not in allowed_mimes:
+            continue
+        w, h = int(r.get("w") or 0), int(r.get("h") or 0)
+        if w < 300 or h < 250:
+            continue
+        lic = clean_str(str(r.get("lic") or ""), max_len=40)
+        if not _WEHRLI_OPEN_LIC_RE.search(lic) or re.search(r"\b(NC|ND)\b", lic, re.I):
+            continue
+        raw_url = str(r.get("url") or "").split("?", 1)[0]
+        if not raw_url.startswith(WM_ORIG_PREFIX):
+            continue
+        parsed = parse_mpp(str(r.get("title") or ""))
+        if not parsed:
+            continue
+        lat, lng, city, cc, s_disp, inv = parsed
+        if inv and inv in seen_inv:
+            continue
+        if r.get("lat") is not None and r.get("lng") is not None:
+            try:
+                nlat, nlng = round(float(r["lat"]), 5), round(float(r["lng"]), 5)
+                if -60.0 <= nlat <= 75.0 and -180.0 <= nlng <= 180.0 and not (abs(nlat) < 0.1 and abs(nlng) < 0.1):
+                    lat, lng = nlat, nlng
+            except (TypeError, ValueError):
+                pass
+        dt_raw = re.sub(r"<[^>]+>", " ", str(r.get("dt") or ""))
+        dt_raw = re.sub(r"date\s+QS:.*$", "", dt_raw, flags=re.I).strip()
+        yr = extract_year(dt_raw) or extract_year_from_title(s_disp)
+        if yr is None or yr < 1850 or yr > 1999:
+            continue
+        packed = _pack_wm_img_key(raw_url, mime)
+        if not packed:
+            continue
+        img_key, rule_key = packed
+        cname = _MPP_CCS.get(cc, cc)
+        place = f"{city}, {cname}"
+        display_title = clean_str(s_disp, max_len=160)
+        notes_parts = [place]
+        if inv:
+            notes_parts.append(inv)
+        artist = clean_str(re.sub(r"\s+", " ", str(r.get("artist") or "")), max_len=60)
+        if artist and not re.search(r"unknown|inconnu|anonyme|médiathèque|ministère", artist, re.I):
+            notes_parts.append(artist)
+        notes_parts.append(f"Médiathèque du patrimoine et de la photographie ({lic})")
+        notes = clean_str(" · ".join(notes_parts), max_len=300)
+        seen.add(pid)
+        if inv:
+            seen_inv.add(inv)
+        buckets[(lat, lng)].append([pid, display_title, str(yr), yr, notes, w, h, img_key, rule_key])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "mppfrance",
+        "title": "Médiathèque du patrimoine et de la photographie — France, Morocco, Cameroon & Greece (1851–1994)",
+        "shortTitle": "MPP French Heritage (France, Africa & Balkans)",
+        "badge": "MPP",
+        "city": "France, Greece, Morocco, Cameroon, Italy, Romania, Algeria & Bulgaria",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Images_from_the_M%C3%A9diath%C3%A8que_du_patrimoine_et_de_la_photographie",
+        "publisher": "Médiathèque du patrimoine et de la photographie, Ministère de la Culture (via Wikimedia Commons)",
+        "rights": (
+            "CC BY-SA 4.0 open-access historical photographs (1850–1999) from the French Ministry of Culture's "
+            "Médiathèque du patrimoine et de la photographie via Wikimedia Commons (APMH series deduplicated against francemh). "
+            "City-level locations geocoded via GeoNames cities500 (CC BY 4.0) with Wikimedia Commons GPS overrides."
+        ),
+        "center": [46.5, 4.5],
+        "zoom": 5,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": 52572,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": WM_URL_RULES,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 266. German Federal Archive — Bundesarchiv Historic Cities & Views (1890–1989)
+# ---------------------------------------------------------------------------
+_BARCH_CCS = {
+    "DE": "Germany", "AT": "Austria", "CH": "Switzerland", "PL": "Poland", "CZ": "Czechia",
+    "SK": "Slovakia", "HU": "Hungary", "RO": "Romania", "BG": "Bulgaria", "HR": "Croatia",
+    "SI": "Slovenia", "RS": "Serbia", "BA": "Bosnia and Herzegovina", "FR": "France",
+    "NL": "Netherlands", "BE": "Belgium", "LU": "Luxembourg", "DK": "Denmark", "NO": "Norway",
+    "SE": "Sweden", "FI": "Finland", "IT": "Italy", "ES": "Spain", "PT": "Portugal",
+    "GB": "United Kingdom", "IE": "Ireland", "GR": "Greece", "TR": "Turkey", "RU": "Russia",
+    "UA": "Ukraine", "BY": "Belarus", "LT": "Lithuania", "LV": "Latvia", "EE": "Estonia",
+    "CN": "China", "JP": "Japan", "IN": "India", "EG": "Egypt", "SY": "Syria", "LB": "Lebanon",
+    "IL": "Israel", "IR": "Iran", "IQ": "Iraq", "AF": "Afghanistan", "US": "United States",
+    "CA": "Canada", "BR": "Brazil", "AR": "Argentina", "MX": "Mexico", "AU": "Australia",
+    "LY": "Libya", "TN": "Tunisia", "MA": "Morocco", "DZ": "Algeria", "KR": "South Korea",
+    "VN": "Vietnam", "ID": "Indonesia", "TH": "Thailand", "CU": "Cuba", "IS": "Iceland",
+}
+_BARCH_EXONYMS = {
+    "warschau": (52.22968, 21.01223, "Warsaw", "PL"),
+    "krakau": (50.06465, 19.94498, "Kraków", "PL"),
+    "danzig": (54.35203, 18.64664, "Gdańsk", "PL"),
+    "breslau": (51.10789, 17.03854, "Wrocław", "PL"),
+    "stettin": (53.42854, 14.55281, "Szczecin", "PL"),
+    "posen": (52.40637, 16.92517, "Poznań", "PL"),
+    "konigsberg": (54.71043, 20.45222, "Kaliningrad (Königsberg)", "RU"),
+    "koenigsberg": (54.71043, 20.45222, "Kaliningrad (Königsberg)", "RU"),
+    "prag": (50.07554, 14.4378, "Prague", "CZ"),
+    "brunn": (49.19506, 16.60684, "Brno", "CZ"),
+    "pilsen": (49.73843, 13.37364, "Plzeň", "CZ"),
+    "wien": (48.20817, 16.37382, "Vienna", "AT"),
+    "munchen": (48.13513, 11.58198, "Munich", "DE"),
+    "koln": (50.93753, 6.96028, "Cologne", "DE"),
+    "nurnberg": (49.4521, 11.07666, "Nuremberg", "DE"),
+    "hannover": (52.37589, 9.73201, "Hanover", "DE"),
+    "moskau": (55.75583, 37.6173, "Moscow", "RU"),
+    "leningrad": (59.93428, 30.3351, "Saint Petersburg", "RU"),
+    "st petersburg": (59.93428, 30.3351, "Saint Petersburg", "RU"),
+    "kiew": (50.4501, 30.5234, "Kyiv", "UA"),
+    "rom": (41.90278, 12.49637, "Rome", "IT"),
+    "mailand": (45.4642, 9.19, "Milan", "IT"),
+    "venedig": (45.44085, 12.31552, "Venice", "IT"),
+    "florenz": (43.76956, 11.25581, "Florence", "IT"),
+    "neapel": (40.85177, 14.26812, "Naples", "IT"),
+    "brussel": (50.85034, 4.35171, "Brussels", "BE"),
+    "antwerpen": (51.21945, 4.40246, "Antwerp", "BE"),
+    "gent": (51.05434, 3.71742, "Ghent", "BE"),
+    "lissabon": (38.72225, -9.13934, "Lisbon", "PT"),
+    "kopenhagen": (55.6761, 12.56834, "Copenhagen", "DK"),
+    "athen": (37.98381, 23.72754, "Athens", "GR"),
+    "kairo": (30.04442, 31.23571, "Cairo", "EG"),
+    "peking": (39.9042, 116.4074, "Beijing", "CN"),
+    "tokio": (35.6762, 139.6503, "Tokyo", "JP"),
+    "kalkutta": (22.57265, 88.36389, "Kolkata", "IN"),
+    "den haag": (52.0705, 4.3007, "The Hague", "NL"),
+    "genf": (46.20439, 6.14316, "Geneva", "CH"),
+    "zurich": (47.37689, 8.54169, "Zurich", "CH"),
+    "strassburg": (48.57341, 7.75211, "Strasbourg", "FR"),
+    "frankfurt oder": (52.34714, 14.55062, "Frankfurt (Oder)", "DE"),
+    "frankfurt a m": (50.11092, 8.68213, "Frankfurt am Main", "DE"),
+    "frankfurt am main": (50.11092, 8.68213, "Frankfurt am Main", "DE"),
+    "frankfurt main": (50.11092, 8.68213, "Frankfurt am Main", "DE"),
+    "ost berlin": (52.52001, 13.40495, "Berlin", "DE"),
+    "west berlin": (52.5008, 13.33, "West Berlin", "DE"),
+    "berlin": (52.52001, 13.40495, "Berlin", "DE"),
+    "berlin mitte": (52.52001, 13.40495, "Berlin-Mitte", "DE"),
+    "berlin friedrichshain": (52.5158, 13.4543, "Berlin-Friedrichshain", "DE"),
+    "berlin kreuzberg": (52.4991, 13.4034, "Berlin-Kreuzberg", "DE"),
+    "berlin charlottenburg": (52.5166, 13.3041, "Berlin-Charlottenburg", "DE"),
+    "berlin prenzlauer berg": (52.5388, 13.4244, "Berlin-Prenzlauer Berg", "DE"),
+    "berlin pankow": (52.569, 13.4018, "Berlin-Pankow", "DE"),
+    "berlin lichtenberg": (52.515, 13.497, "Berlin-Lichtenberg", "DE"),
+    "berlin treptow": (52.484, 13.479, "Berlin-Treptow", "DE"),
+    "berlin kopenick": (52.445, 13.575, "Berlin-Köpenick", "DE"),
+    "berlin weissensee": (52.555, 13.465, "Berlin-Weißensee", "DE"),
+    "berlin marzahn": (52.543, 13.562, "Berlin-Marzahn", "DE"),
+    "berlin hohenschonhausen": (52.55, 13.505, "Berlin-Hohenschönhausen", "DE"),
+    "berlin schoneberg": (52.482, 13.357, "Berlin-Schöneberg", "DE"),
+    "berlin spandau": (52.538, 13.2, "Berlin-Spandau", "DE"),
+    "berlin steglitz": (52.456, 13.321, "Berlin-Steglitz", "DE"),
+    "berlin tempelhof": (52.467, 13.385, "Berlin-Tempelhof", "DE"),
+    "berlin neukolln": (52.481, 13.435, "Berlin-Neukölln", "DE"),
+    "berlin wedding": (52.548, 13.366, "Berlin-Wedding", "DE"),
+    "berlin wilmersdorf": (52.489, 13.314, "Berlin-Wilmersdorf", "DE"),
+    "berlin zehlendorf": (52.434, 13.26, "Berlin-Zehlendorf", "DE"),
+    "berlin reinickendorf": (52.575, 13.333, "Berlin-Reinickendorf", "DE"),
+    "berlin tegel": (52.583, 13.283, "Berlin-Tegel", "DE"),
+    "karl marx stadt": (50.82785, 12.92137, "Chemnitz (Karl-Marx-Stadt)", "DE"),
+    "halle saale": (51.49698, 11.9688, "Halle (Saale)", "DE"),
+    "halle": (51.49698, 11.9688, "Halle (Saale)", "DE"),
+    "essen": (51.45564, 7.01156, "Essen", "DE"),
+    "lhasa": (29.65483, 91.14055, "Lhasa", "CN"),
+    "gyantse": (28.91028, 89.60333, "Gyantse", "CN"),
+}
+_BARCH_TITLE_RE = re.compile(
+    r"^(?:-\s*)?Bundesarchiv\s+(?:B\s+\d+\s+)?Bild(?:[^,]*?),\s*([^,\n.]{3,38}?)(?:,\s*(.+)|\.\w+)$",
+    re.I,
+)
+_BARCH_EXCLUDE_RE = re.compile(
+    r"\b(cropped|portrait|portr[äa]t|brustbild|passbild|karte|grafik|plakat|zeichnung|karikatur|"
+    r"urkunde|dokument|brief|tabelle|diagramm|wappen|flagge|logo|skizze|gem[äa]lde|stich|litho|"
+    r"holzschnitt|aquarell|buchtitel|buchdeckel|schlagzeile|flugblatt|zeitung|propaganda|wahlplakat|"
+    r"sitzung|parteitag|konferenz|kongress|pressekonferenz|empfang|begr[üu][ßs]ung|verabschiedung|"
+    r"trauerfeier|beerdigung|wahlkampf|sportfest|meisterschaft|turnier|olympia|l[äa]nderspiel|"
+    r"fu[ßs]ball|schwimmen|boxen|leichtathletik|radrennen|eislauf|skisprung|rennen|staffel|vorlauf|"
+    r"siegerehrung|interview|fernsehstudio|kabinett|ministerrat|bundestag|volkskammer|hitler|himmler|"
+    r"goebbels|g[öo]ring|goering|heydrich|eichmann|mengele|bormann|ribbentrop|keitel|jodl|frick|"
+    r"streicher|schirach|sauckel|rosenberg|konzentrationslager|vernichtungslager|auschwitz|treblinka|"
+    r"sobibor|majdanek|buchenwald|dachau|sachsenhausen|ravensbr[üu]ck|mauthausen|bergen-belsen|"
+    r"exekution|erschie[ßs]ung|hingerichtet|leiche|massaker|ermordung|deportation|ghetto|waffen-ss|"
+    r"gestapo|nsdap|retouched|retusche|autogramm|unterschrift)\b|\b(?:kz|ss|sa)-",
+    re.I,
+)
+_BARCH_SKIP_TOKENS = {
+    "berg", "stadt", "dorf", "bach", "wald", "feld", "burg", "land", "heim", "haus", "park",
+    "platz", "nord", "sued", "ost", "west", "mitte", "frieden", "kunst", "arbeit", "krieg",
+    "sommer", "winter", "herbst", "fruehling", "tag", "nacht", "kind", "frau", "mann", "volk",
+    "reich", "bund", "saal", "werk", "halle", "strasse", "kirche", "schloss", "hafen", "bahn",
+    "zug", "schiff", "auto", "film", "musik", "theater", "radio", "sport", "messe", "markt",
+    "schule", "universitaet", "klinik", "kaiser", "koenig", "general", "doktor", "professor",
+    "ausstellung", "blick", "ansicht", "polen", "belgien", "frankreich", "italien", "russland",
+    "ungarn", "rumaenien", "spanien", "griechenland", "china", "japan", "tibet", "aegypten",
+    "deutschland", "oesterreich", "schweiz", "holland", "niederlande", "daenemark", "norwegen",
+    "schweden", "finnland", "england", "amerika", "sowjetunion", "udssr", "ddr", "brd",
+    "tschechoslowakei", "jugoslawien", "bulgarien", "norwegisch", "finnisch", "franzoesisch",
+}
+_BARCH_KEEP_RE = re.compile(
+    r"\b(stra[ßs]e|strasse|platz|allee|ring|br[üu]cke|tunnel|bahnhof|hafen|werft|kanal|schleuse|"
+    r"fluss|see|ufer|k[üu]ste|strand|berg|tal|park|garten|markt|rathaus|kirche|dom|m[üu]nster|"
+    r"kapelle|kloster|synagoge|moschee|schloss|burg|palast|turm|denkmal|tor|mauer|brunnen|"
+    r"altstadt|innenstadt|stadtansicht|luftbild|panorama|blick|ansicht|ruine|tr[üu]mmer|wiederaufbau|"
+    r"neubau|wohnhaus|wohnblock|siedlung|bauwerk|geb[äa]ude|fassade|hochhaus|fabrik|werk|"
+    r"kraftwerk|zeche|h[üu]tte|silohalle|speicher|warehouse|kaufhaus|hotel|museum|oper|theater|"
+    r"kino|stadion|schule|universit[äa]t|bibliothek|krankenhaus|klinik|kaserne|flughafen|flugplatz|"
+    r"zeppelin|lokomotive|eisenbahn|stra[ßs]enbahn|u-bahn|s-bahn|bus|dampfer|frachter|schiff|"
+    r"steg|promenade|pavillon|halle|messgel[äa]nde|baustelle|bauarbeiten|zentrum|viertel|dorf|"
+    r"hof|m[üu]hle|scheune|feld|ernte|weinberg|wald|alpen|rhein|elbe|donau|spree|oder|main)\b",
+    re.I,
+)
+
+
+def build_bundesarchiv(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[266/267] Building German Federal Archive — Bundesarchiv Historic Cities & Views (1890–1989)...", flush=True)
+    gn = _load_geonames_cities500_translit(raw_cache, set(_BARCH_CCS.keys()), min_pop=1000)
+    by_name: dict[str, tuple[float, float, str, str, int]] = {}
+    for (k, cc), (lat, lng, disp, pop) in gn.items():
+        if cc == "DE" and pop < 1500:
+            continue
+        if cc != "DE" and pop < 5000:
+            continue
+        score = pop + (1_000_000 if cc == "DE" else 0) + (200_000 if cc in ("AT", "CH", "PL", "CZ", "FR", "NL", "BE") else 0)
+        prev = by_name.get(k)
+        if prev is None or score > prev[4]:
+            by_name[k] = (lat, lng, disp, cc, score)
+
+    def parse_barch(title: str) -> tuple[float, float, str, str, str, str] | None:
+        if _BARCH_EXCLUDE_RE.search(title):
+            return None
+        s = _WM_EXT_RE.sub("", title[5:] if title.startswith("File:") else title).replace("_", " ").strip()
+        m = _BARCH_TITLE_RE.match(s)
+        if not m:
+            return None
+        slot = m.group(1).strip(" .,:;-")
+        rest = (m.group(2) or "").strip()
+        if not rest or not _BARCH_KEEP_RE.search(rest):
+            return None
+        # Handle "Baden-Baden - Neues Schloss"
+        if " - " in slot:
+            slot = slot.split(" - ", 1)[0].strip()
+        # Handle trailing "b." / "bei" etc.
+        slot_k = _norm_pl_token(slot)
+        if not slot_k or len(slot_k) < 3 or slot_k in _BARCH_SKIP_TOKENS:
+            return None
+        if slot_k in _BARCH_EXONYMS:
+            lat, lng, disp, cc = _BARCH_EXONYMS[slot_k]
+        elif slot_k in by_name:
+            lat, lng, disp, cc, _ = by_name[slot_k]
+        else:
+            return None
+        m_id = re.search(r"Bundesarchiv\s+(?:B\s+\d+\s+)?(Bild[^,]+)", s, re.I)
+        b_id = m_id.group(1).strip() if m_id else ""
+        display = f"{disp} — {rest}".strip(" ,;-.")
+        return lat, lng, disp, cc, display, b_id
+
+    cache_file = (raw_cache / "bundesarchiv_commons.jsonl") if raw_cache else None
+    recs = _fetch_commons_matched_titles(
+        [("Category:Images from the German Federal Archive", "DE", "Germany")],
+        lambda t, cc: parse_barch(t) is not None,
+        cache_file,
+        "bundesarchiv",
+    )
+    existing_pids = _load_existing_pageids(out_dir, ["germanarchives", "brucksohn"])
+    buckets = defaultdict(list)
+    seen: set[str] = set()
+    seen_bid: set[str] = set()
+    allowed_mimes = {"image/jpeg", "image/png", "image/tiff"}
+    for r in recs:
+        pid = str(r.get("pageid") or "").strip()
+        if not pid or pid in seen or pid in existing_pids:
+            continue
+        mime = str(r.get("mime") or "").lower()
+        if mime not in allowed_mimes:
+            continue
+        w, h = int(r.get("w") or 0), int(r.get("h") or 0)
+        if w < 350 or h < 250:
+            continue
+        lic = clean_str(str(r.get("lic") or ""), max_len=40)
+        if not _WEHRLI_OPEN_LIC_RE.search(lic) or re.search(r"\b(NC|ND)\b", lic, re.I):
+            continue
+        raw_url = str(r.get("url") or "").split("?", 1)[0]
+        if not raw_url.startswith(WM_ORIG_PREFIX):
+            continue
+        parsed = parse_barch(str(r.get("title") or ""))
+        if not parsed:
+            continue
+        lat, lng, city, cc, display, b_id = parsed
+        if b_id and b_id.lower() in seen_bid:
+            continue
+        if r.get("lat") is not None and r.get("lng") is not None:
+            try:
+                nlat, nlng = round(float(r["lat"]), 5), round(float(r["lng"]), 5)
+                if -60.0 <= nlat <= 75.0 and -180.0 <= nlng <= 180.0 and not (abs(nlat) < 0.1 and abs(nlng) < 0.1):
+                    lat, lng = nlat, nlng
+            except (TypeError, ValueError):
+                pass
+        dt_raw = re.sub(r"<[^>]+>", " ", str(r.get("dt") or ""))
+        dt_raw = re.sub(r"date\s+QS:.*$", "", dt_raw, flags=re.I).strip()
+        yr = extract_year(dt_raw) or extract_year_from_title(display)
+        if yr is None or yr < 1850 or yr > 1995:
+            continue
+        packed = _pack_wm_img_key(raw_url, mime)
+        if not packed:
+            continue
+        img_key, rule_key = packed
+        cname = _BARCH_CCS.get(cc, cc)
+        place = f"{city}, {cname}"
+        display_title = clean_str(display, max_len=160)
+        notes_parts = [place]
+        if b_id:
+            notes_parts.append(f"Bundesarchiv {b_id}")
+        artist = clean_str(re.sub(r"\s+", " ", str(r.get("artist") or "")), max_len=55)
+        if artist and not re.search(r"unknown|unbekannt|bundesarchiv|zentralbild|adn", artist, re.I):
+            notes_parts.append(artist)
+        notes_parts.append(f"({lic})")
+        notes = clean_str(" · ".join(notes_parts), max_len=300)
+        seen.add(pid)
+        if b_id:
+            seen_bid.add(b_id.lower())
+        buckets[(lat, lng)].append([pid, display_title, str(yr), yr, notes, w, h, img_key, rule_key])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "bundesarchiv",
+        "title": "Bundesarchiv — German Federal Archive Cities, Architecture & Views (1867–1991)",
+        "shortTitle": "Bundesarchiv (Germany, Europe & China)",
+        "badge": "BArch",
+        "city": "Berlin, Leipzig, Rostock, Potsdam, Dresden, Bonn, Qingdao & Europe",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/Category:Images_from_the_German_Federal_Archive",
+        "publisher": "Bundesarchiv / German Federal Archives (via Wikimedia Commons)",
+        "rights": (
+            "CC BY-SA 3.0 de open-access historical photographs (1867–1991) from the German Federal Archives "
+            "(Bundesarchiv) via Wikimedia Commons, curated strictly to architecture, streetscapes, infrastructure, "
+            "and urban/landscape views (portraits, propaganda, maps, and atrocities excluded; deduplicated against "
+            "germanarchives & brucksohn). City-level locations geocoded via GeoNames cities500 (CC BY 4.0)."
+        ),
+        "center": [51.8, 11.9],
+        "zoom": 6,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": 86168,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": WM_URL_RULES,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# ---------------------------------------------------------------------------
+# 267. ETH-Bibliothek Zürich — Werner Friedli Swissair Aerials (1945–1979)
+# ---------------------------------------------------------------------------
+_FRIEDLI_CCS = {"CH": "Switzerland", "LI": "Liechtenstein", "IT": "Italy", "AT": "Austria", "DE": "Germany", "FR": "France"}
+_FRIEDLI_PREFIX_RE = re.compile(
+    r"^(?:Bahnhof|Gare(?:\s+de|\s+du|\s+d['’])?|Stazione(?:\s+di)?|Flugplatz|Flughafen|Schloss|"
+    r"Kraftwerk|Kantonsschule|Blick\s+auf|Dorf|Gemeinde|Altstadt|Kirche|Kloster|Fabrik|Siedlung|"
+    r"Quartier|Industrie(?:gebiet|areal)?|Br[üu]cke|Stausee|Hotel|Spital|Schulhaus|Kaserne|"
+    r"Hafen|Strandbad|Freibad|Zentrum|Areal|Stahlwerk|Zementfabrik|Klinik|Anstalt|Schule|"
+    r"Burg|Ruine|Villa|Rathaus|Post|Friedhof|Stadion|See|Fluss|Pass|Tal|Alpen|Bagger|Bau)\s+",
+    re.I,
+)
+_FRIEDLI_COUNTRY_HINT = {
+    "IT": re.compile(r"\b(italia|italie|italien|italy)\b", re.I),
+    "DE": re.compile(r"\b(deutschland|allemagne|germany)\b", re.I),
+    "AT": re.compile(r"\b(österreich|oesterreich|autriche|austria)\b", re.I),
+    "FR": re.compile(r"\b(france|frankreich)\b", re.I),
+}
+_FRIEDLI_CANTONS = {
+    "AG", "AI", "AR", "BE", "BL", "BS", "FR", "GE", "GL", "GR", "JU", "LU", "NE",
+    "NW", "OW", "SG", "SH", "SO", "SZ", "TG", "TI", "UR", "VD", "VS", "ZG", "ZH",
+}
+_FRIEDLI_SKIP = {"schweiz", "suisse", "svizzera", "switzerland", "bahnhof", "gare", "stazione", "fluss", "kirche", "dorf", "stadt", "berg", "berge", "haus", "hotel", "schule", "fabrik", "schloss", "kraftwerk", "flugplatz", "zentrum", "areal", "nord", "sued", "ost", "west", "mitte", "bild", "foto", "blick", "ansicht", "neubau", "bau"}
+_FRIEDLI_CH_OVERRIDES = {
+    "rheinau": (47.6416, 8.6064, "Rheinau (ZH)", "CH"),
+    "berneck": (47.4256, 9.6122, "Berneck (SG)", "CH"),
+    "marbach": (47.3929, 9.5754, "Marbach (SG)", "CH"),
+    "wildberg": (47.4239, 8.8178, "Wildberg (ZH)", "CH"),
+    "san salvatore": (45.9769, 8.9472, "Monte San Salvatore (TI)", "CH"),
+    "monte san salvatore": (45.9769, 8.9472, "Monte San Salvatore (TI)", "CH"),
+}
+
+
+def build_ethfriedli(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[267/267] Building ETH-Bibliothek Zürich — Werner Friedli Swissair Aerials (1939–1975)...", flush=True)
+    gn = _load_geonames_cities500_translit(raw_cache, set(_FRIEDLI_CCS.keys()), min_pop=500)
+    by_cc_name: dict[str, dict[str, tuple[float, float, str, int]]] = defaultdict(dict)
+    for (k, cc), (lat, lng, disp, pop) in gn.items():
+        if cc not in ("CH", "LI") and pop < 2000:
+            continue
+        prev = by_cc_name[cc].get(k)
+        if prev is None or pop > prev[3]:
+            by_cc_name[cc][k] = (lat, lng, disp, pop)
+
+    def lookup_town(raw_tok: str, hint_cc: str | None) -> tuple[float, float, str, str] | None:
+        tok = re.sub(r"\s*\([A-Z]{2}\)\s*$", "", raw_tok).strip(" ,;-.")
+        tok = _FRIEDLI_PREFIX_RE.sub("", tok).strip(" ,;-.")
+        tok = re.sub(r"\s+\d{4}$", "", tok).strip(" ,;-.")
+        k = _norm_pl_token(tok)
+        if not k or len(k) < 3 or k in _FRIEDLI_SKIP:
+            return None
+        if hint_cc in (None, "CH") and k in _FRIEDLI_CH_OVERRIDES:
+            return _FRIEDLI_CH_OVERRIDES[k]
+        order = [hint_cc] if hint_cc else ["CH", "LI"]
+        for cc in order:
+            if k in by_cc_name.get(cc, {}):
+                lat, lng, disp, _ = by_cc_name[cc][k]
+                return lat, lng, disp, cc
+        return None
+
+    def parse_friedli(title: str) -> tuple[float, float, str, str, str, str] | None:
+        if "(cropped)" in title.lower():
+            return None
+        s = _WM_EXT_RE.sub("", title[5:] if title.startswith("File:") else title).replace("_", " ").strip()
+        m_id = re.search(r"(LBS[_ ]H1[- ]\d+)", s, re.I)
+        eth_id = m_id.group(1).replace("_", " ") if m_id else ""
+        base = re.sub(r"\s*\(ETH-BIB.*$", "", s, flags=re.I)
+        base = re.sub(r"^ETH-BIB[- ]\s*", "", base, flags=re.I)
+        base = re.sub(r"\s*[-–]\s*LBS[_ ]H1[- ]\d+.*$", "", base, flags=re.I).strip(" ,;-.")
+        if not base or len(base) < 3:
+            return None
+        hint_cc = None
+        for cc, rx in _FRIEDLI_COUNTRY_HINT.items():
+            if rx.search(base):
+                hint_cc = cc
+                break
+        # Check for Swiss canton code like "Wil (SG)" -> force CH
+        m_kt = re.search(r"\(([A-Z]{2})\)", base)
+        if m_kt and m_kt.group(1) in _FRIEDLI_CANTONS:
+            hint_cc = "CH"
+        segs = [x.strip() for x in re.split(r"[,–-]", base) if x.strip()]
+        hit = None
+        for seg in segs[:3]:
+            hit = lookup_town(seg, hint_cc)
+            if hit:
+                break
+        if not hit:
+            # Try stripping leading 1-2 words from first segment
+            first = _FRIEDLI_PREFIX_RE.sub("", segs[0]) if segs else base
+            words = first.split()
+            for n in (2, 1):
+                if len(words) >= n:
+                    hit = lookup_town(" ".join(words[:n]), hint_cc)
+                    if hit:
+                        break
+        if not hit:
+            return None
+        lat, lng, disp, cc = hit
+        return lat, lng, disp, cc, base, eth_id
+
+    cache_file = (raw_cache / "ethfriedli_commons.jsonl") if raw_cache else None
+    recs = _fetch_commons_matched_titles(
+        [("Category:ETH-BIB Friedli-Luftbilder", "CH", "Switzerland")],
+        lambda t, cc: parse_friedli(t) is not None,
+        cache_file,
+        "ethfriedli",
+    )
+    existing_pids = _load_existing_pageids(out_dir, ["mittelholzer", "leowehrli", "schwarzenbach"])
+    buckets = defaultdict(list)
+    seen: set[str] = set()
+    seen_eth: set[str] = set()
+    allowed_mimes = {"image/jpeg", "image/png", "image/tiff"}
+    for r in recs:
+        pid = str(r.get("pageid") or "").strip()
+        if not pid or pid in seen or pid in existing_pids:
+            continue
+        mime = str(r.get("mime") or "").lower()
+        if mime not in allowed_mimes:
+            continue
+        w, h = int(r.get("w") or 0), int(r.get("h") or 0)
+        if w < 400 or h < 250:
+            continue
+        lic = clean_str(str(r.get("lic") or ""), max_len=40)
+        if not _WEHRLI_OPEN_LIC_RE.search(lic) or re.search(r"\b(NC|ND)\b", lic, re.I):
+            continue
+        raw_url = str(r.get("url") or "").split("?", 1)[0]
+        if not raw_url.startswith(WM_ORIG_PREFIX):
+            continue
+        parsed = parse_friedli(str(r.get("title") or ""))
+        if not parsed:
+            continue
+        lat, lng, city, cc, display, eth_id = parsed
+        if eth_id and eth_id.lower() in seen_eth:
+            continue
+        if r.get("lat") is not None and r.get("lng") is not None:
+            try:
+                nlat, nlng = round(float(r["lat"]), 5), round(float(r["lng"]), 5)
+                if 43.0 <= nlat <= 50.0 and 4.5 <= nlng <= 13.0:
+                    lat, lng = nlat, nlng
+            except (TypeError, ValueError):
+                pass
+        dt_raw = re.sub(r"<[^>]+>", " ", str(r.get("dt") or ""))
+        dt_raw = re.sub(r"date\s+QS:.*$", "", dt_raw, flags=re.I).strip()
+        yr = extract_year(dt_raw) or extract_year_from_title(display)
+        if yr is None or yr < 1920 or yr > 1989:
+            continue
+        packed = _pack_wm_img_key(raw_url, mime)
+        if not packed:
+            continue
+        img_key, rule_key = packed
+        cname = _FRIEDLI_CCS.get(cc, cc)
+        place = f"{city}, {cname}"
+        display_title = clean_str(display, max_len=155)
+        notes_parts = [place]
+        if eth_id:
+            notes_parts.append(f"ETH-BIB {eth_id}")
+        notes_parts.append("Werner Friedli / Swissair Photo AG")
+        notes_parts.append(f"ETH-Bibliothek Zürich ({lic})")
+        notes = clean_str(" · ".join(notes_parts), max_len=300)
+        seen.add(pid)
+        if eth_id:
+            seen_eth.add(eth_id.lower())
+        buckets[(lat, lng)].append([pid, display_title, str(yr), yr, notes, w, h, img_key, rule_key])
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "ethfriedli",
+        "title": "ETH-Bibliothek Zürich — Werner Friedli Swissair Aerials (1939–1975)",
+        "shortTitle": "Werner Friedli Swissair Aerials (ETH-BIB)",
+        "badge": "LBS",
+        "city": "Switzerland & Alpine Border Towns (Zürich, Basel, Bern, Geneva, Ticino & Graubünden)",
+        "sourceUrl": "https://commons.wikimedia.org/wiki/Category:ETH-BIB_Friedli-Luftbilder",
+        "publisher": "ETH-Bibliothek Zürich, Bildarchiv / Swissair Photo AG (via Wikimedia Commons)",
+        "rights": (
+            "CC BY-SA 4.0 open-access oblique aerial photographs (1939–1975) by Werner Friedli (Swissair Photo AG), "
+            "published by ETH-Bibliothek Zürich via Wikimedia Commons. Distinct from sMapshot's 1918–1937 Mittelholzer "
+            "aerials and swisstopo's 1946 vertical orthophotos. Town-level locations geocoded via GeoNames cities500 (CC BY 4.0)."
+        ),
+        "center": [46.82, 8.23],
+        "zoom": 8,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": 21056,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": WM_URL_RULES,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -37873,6 +38619,9 @@ BUILDERS = {
     "tropenmuseum": build_tropenmuseum,
     "margolies": build_margolies,
     "utrechtsarchief": build_utrechtsarchief,
+    "mppfrance": build_mppfrance,
+    "bundesarchiv": build_bundesarchiv,
+    "ethfriedli": build_ethfriedli,
 }
 
 

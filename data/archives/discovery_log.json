@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-27T02:35:00Z",
+  "updatedAt": "2026-12-27T05:10:00Z",
   "entries": [
     {
       "date": "2026-12-01",
@@ -3131,6 +3131,40 @@
       "url": "https://commons.wikimedia.org/wiki/Category:Frank_and_Frances_Carpenter_Collection",
       "status": "rejected",
       "reason": "Frank & Frances Carpenter Collection holds only 450 total files across all 5 continent subcategories (below Gate 2 minimum 500/150); CH-NB-Photoglob-Wehrli (12,799 files) predominantly uses opaque EAD-WEHR-#####-B.tif titles without place names or coordinates (fails Gate 2); Nordiska museet mixes museum objects, watercolors & folk portraits without coordinates; Archives of Ontario holds mixed Eaton's factory/war records lacking point geolocation; data.culture.gouv.fr ODS endpoint returned non-JSON HTML; ArcGIS Hotel_Postcards (25), Historic_Photographs (10), and Newport_News_Historical_Photographs (65) fall far below Gate 2 minimum."
+    },
+    {
+      "date": "2026-12-27",
+      "slug": "mppfrance",
+      "name": "Médiathèque du patrimoine et de la photographie — France, Morocco, Cameroon & Greece (1851–1994)",
+      "url": "https://commons.wikimedia.org/wiki/Category:Images_from_the_M%C3%A9diath%C3%A8que_du_patrimoine_et_de_la_photographie",
+      "status": "added",
+      "count": 7620,
+      "reason": "CC BY-SA 4.0 & Public Domain historical photographs (1851–1994, AP62T, APOR, APD0, APZ0, APDU & APTH series; all APMH* IDs excluded against francemh) across 372 GeoNames cities500 locations in France (3,480), Greece (1,895), Morocco (1,264), Cameroon (525), Italy (131), Romania (98), Algeria (38), Egypt (26) & more; spaced-hyphen parsing prevents hyphenated commune splits (25/25 live thumb.wikimedia.org images verified HTTP 200 in headless Chromium)."
+    },
+    {
+      "date": "2026-12-27",
+      "slug": "bundesarchiv",
+      "name": "Bundesarchiv — German Federal Archive Cities, Architecture & Views (1867–1991)",
+      "url": "https://commons.wikimedia.org/wiki/Category:Images_from_the_German_Federal_Archive",
+      "status": "added",
+      "count": 8318,
+      "reason": "CC BY-SA 3.0 de open-access historical photographs (1867–1991) curated strictly to architecture, streetscapes, transit, infrastructure & landscape views (portraits, cropped heads, propaganda, atrocities, sports, meetings, maps & documents excluded; 322 overlapping items deduplicated against germanarchives & brucksohn) across 452 GeoNames cities500 locations in Germany, Qingdao/China, France, Greece, Poland, Russia, Belarus, Ukraine & Europe (25/25 live thumb.wikimedia.org images verified HTTP 200 in headless Chromium)."
+    },
+    {
+      "date": "2026-12-27",
+      "slug": "ethfriedli",
+      "name": "ETH-Bibliothek Zürich — Werner Friedli Swissair Aerials (1939–1975)",
+      "url": "https://commons.wikimedia.org/wiki/Category:ETH-BIB_Friedli-Luftbilder",
+      "status": "added",
+      "count": 12928,
+      "reason": "100% CC BY-SA 4.0 oblique aerial photographs (1939–1975) by Werner Friedli (Swissair Photo AG) published by ETH-Bibliothek Zürich via Wikimedia Commons across 1,106 towns in Switzerland (12,874), Liechtenstein (46) & explicit Alpine border flights (0 overlap with sMapshot's 1918–1937 Mittelholzer series; Swiss homonyms pinned explicitly; 20/20 fresh TIFF thumbnails verified HTTP 200 in headless Chromium batches)."
+    },
+    {
+      "date": "2026-12-27",
+      "name": "Turn 41 Rejected Leads (Gottscho-Schleisner Collection, NCLC Lewis Hine, Fotoburo de Boer, SBB Historic, Centro Takiwasi, NARA New York, National Archives of Finland, George Grantham Bain, Civil War Glass Negatives, Europeana Regional Museums, webumenia.sk, ArcGIS Tampa Bay/Malta/JEP/Images_Nord)",
+      "url": "https://commons.wikimedia.org/wiki/Category:Gottscho-Schleisner_Collection",
+      "status": "rejected",
+      "reason": "Gottscho-Schleisner (5,166 unique gsc.* IDs) yielded only 101 unique US GeoNames coordinates from filenames (below Gate 2 minimum 150); NCLC Lewis Hine (5,259 unique IDs) yielded only 52 matched titles / 27 cities; Fotoburo de Boer (5,000-file sample) yielded 34 unique NL cities (~90 projected); SBB Historic (2,000-file sample) yielded 17 unique towns (rolling-stock heavy); Centro Takiwasi (modern 2013–2021), NARA New York (administrative/illegible scans), National Archives of Finland (maps/coats-of-arms), Bain & Civil War Glass Negatives (portrait/undated heavy) fail Gate 1; Europeana regional museum providers (ELIA already inside europeana shards; Romania History, Museum of Ethnography, ASTRA, Blekinge, Virumaa, Järvamaa, Pärnu, Saaremaa) collapse onto 4–29 centroids or mix non-photo objects; webumenia.sk (7,066 items) lacks geo coordinates and rights fields; ArcGIS Tampa Bay (345), Malta (7), JEP_cartes_postales (230), Images_Nord (385), Bibliothèque_numérique_WFL1 (47), Historic_Cocoa_Beach (14) & cartes_postales (67) fall below Gate 2 minimum 500 photos."
     }
   ]
 }
