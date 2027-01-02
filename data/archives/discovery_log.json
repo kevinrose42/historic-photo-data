@@ -1,5 +1,5 @@
 {
-  "updatedAt": "2026-12-27T05:10:00Z",
+  "updatedAt": "2027-01-02T17:15:00Z",
   "entries": [
     {
       "date": "2026-12-01",
@@ -3165,6 +3165,43 @@
       "url": "https://commons.wikimedia.org/wiki/Category:Gottscho-Schleisner_Collection",
       "status": "rejected",
       "reason": "Gottscho-Schleisner (5,166 unique gsc.* IDs) yielded only 101 unique US GeoNames coordinates from filenames (below Gate 2 minimum 150); NCLC Lewis Hine (5,259 unique IDs) yielded only 52 matched titles / 27 cities; Fotoburo de Boer (5,000-file sample) yielded 34 unique NL cities (~90 projected); SBB Historic (2,000-file sample) yielded 17 unique towns (rolling-stock heavy); Centro Takiwasi (modern 2013–2021), NARA New York (administrative/illegible scans), National Archives of Finland (maps/coats-of-arms), Bain & Civil War Glass Negatives (portrait/undated heavy) fail Gate 1; Europeana regional museum providers (ELIA already inside europeana shards; Romania History, Museum of Ethnography, ASTRA, Blekinge, Virumaa, Järvamaa, Pärnu, Saaremaa) collapse onto 4–29 centroids or mix non-photo objects; webumenia.sk (7,066 items) lacks geo coordinates and rights fields; ArcGIS Tampa Bay (345), Malta (7), JEP_cartes_postales (230), Images_Nord (385), Bibliothèque_numérique_WFL1 (47), Historic_Cocoa_Beach (14) & cartes_postales (67) fall below Gate 2 minimum 500 photos."
+    },
+    {
+      "date": "2027-01-02",
+      "slug": "kingstonaerials",
+      "name": "City of Kingston GIS — Historic Aerial Photography of Kingston, Ontario (1953–1998)",
+      "url": "https://opendatakingston.cityofkingston.ca/",
+      "status": "added",
+      "geolocatedCount": 662,
+      "uniqueLocationCount": 173,
+      "notes": "Eight strictly pre-2000 municipal historical aerial photography surveys (1953, 1957, 1966, 1970, 1978, 1984, 1990 & 1998) across 173 distinct coordinates in Kingston, Ontario, Canada (Downtown, Fort Henry UNESCO World Heritage Site, Royal Military College, Queen's University, Portsmouth Harbour, Barriefield, Rideau Canal/Kingston Mills & Cataraqui) via City of Kingston public ArcGIS REST imagery services (Open Government Licence — Kingston). Strictly filtered (max_white=0.03, max_black=0.03, min_std=24.0); 25/25 live frames verified in Chromium."
+    },
+    {
+      "date": "2027-01-02",
+      "slug": "nswhape",
+      "name": "NSW Spatial Services — Historic Aerial Photography Archive (HAPE, 1947–1998, Australia)",
+      "url": "https://portal.spatial.nsw.gov.au/portal/home/item.html?id=2164e4ce151344c0ab8aacd0c4ab07fb",
+      "status": "added",
+      "geolocatedCount": 1222,
+      "uniqueLocationCount": 276,
+      "notes": "Ten strictly pre-2000 multi-decade aerial surveys (1947, 1955, Wollongong City Council 1955, 1965, 1970, 1975, 1986, 1991, 1994 & 1998; zero overlap with sydney1943) across 276 distinct coordinates spanning Sydney, Parramatta, Wollongong, Port Kembla, Newcastle, Central Coast, Penrith, Liverpool & Campbelltown, New South Wales, Australia (CC BY 4.0 Australia via NSW Spatial Services hosted ArcGIS tile services). 25/25 live tiles verified in Chromium."
+    },
+    {
+      "date": "2027-01-02",
+      "slug": "canterburyaerials",
+      "name": "Environment Canterbury (Canterbury Maps) — Historic Decadal Aerial Mosaics (1940–1999, New Zealand)",
+      "url": "https://mapviewer.canterburymaps.govt.nz/",
+      "status": "added",
+      "geolocatedCount": 1132,
+      "uniqueLocationCount": 248,
+      "notes": "Nine strictly pre-2000 5-year vertical aerial mosaics (1940–1944, 1945–1949, 1955–1959, 1965–1969, 1970–1974, 1975–1979, 1980–1984, 1990–1994 & 1995–1999; lower-resolution 1985–1989 mosaic excluded; distinct from oblique ecan and flood canterburyflood archives) preserving pre-2011 earthquake Christchurch, Lyttelton Harbour, New Brighton Pier, Sumner, Rangiora, Kaiapoi, Ashburton, Timaru & Akaroa via native NZTM2000 (EPSG:2193) z16 tiles under CC BY 4.0 NZ. 25/25 live tiles verified in Chromium."
+    },
+    {
+      "date": "2027-01-02",
+      "name": "Turn 42 Rejected Leads (GRAFCAN Fototeca WMS, Wikimedia Commons Toronto Public Library / McCord Museum / Archives of Ontario / Australian War Memorial / State Archives NSW / Arquivo Nacional Brazil / Dan Hadani Israel / PikiWiki / Vancouver Archives / State Library of WA, Canterbury 1985–1989 Sub-layer)",
+      "url": "https://idecan2.grafcan.es/ServicioWMS/Fototeca",
+      "status": "rejected",
+      "reason": "GRAFCAN Fototeca WMS (Anterior_1987 & 1987–1998) visually verified to render flight-strip vector footprint outlines rather than raster orthophotos (OrtoHistorica/Historico endpoints returned 404); Wikimedia Commons geotagged institutional counts for Toronto Public Library (64), Archives of Ontario (21), Australian War Memorial (164), State Archives NSW (145), Dan Hadani Israel (3), McCord Museum (0), Arquivo Nacional Brazil (0), PikiWiki (0), Vancouver Archives (0) & State Library of WA (0) all fall below Gate 2 minimum 500 geolocated items; Canterbury Maps 1985–1989 sub-layer was visually soft at z16 and excluded from canterburyaerials."
     }
   ]
 }

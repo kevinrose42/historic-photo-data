@@ -38354,6 +38354,439 @@ def build_ethfriedli(out_dir: Path, raw_cache: Path | None) -> dict:
     return write_archive(out_dir, payload)
 
 
+# 268. City of Kingston, Ontario GIS — Historic Aerial Photography of Kingston (1953–1998)
+KINGSTON_GIS_BASE = "https://api.cityofkingston.ca/gis_unfed/rest/services/Imagery"
+KINGSTON_SURVEYS = [
+    ("kgn53", "AirPhoto1953", "1953", 1953, "1953 Historic B&W Aerial Survey (City of Kingston GIS)"),
+    ("kgn57", "AirPhoto1957", "1957", 1957, "1957 Historic B&W Aerial Survey (City of Kingston GIS)"),
+    ("kgn66", "AirPhoto1966", "1966", 1966, "1966 Historic B&W Aerial Survey (City of Kingston GIS)"),
+    ("kgn70", "AirPhoto1970", "1970", 1970, "1970 Historic B&W Aerial Survey (City of Kingston GIS)"),
+    ("kgn78", "AirPhoto1978", "1978", 1978, "1978 Historic B&W Aerial Survey (City of Kingston GIS)"),
+    ("kgn84", "AirPhoto1984", "1984", 1984, "1984 Historic B&W Aerial Survey (City of Kingston GIS)"),
+    ("kgn90", "AirPhoto1990", "1990", 1990, "1990 Historic B&W Aerial Survey (City of Kingston GIS)"),
+    ("kgn98", "Ortho1998", "1998", 1998, "1998 High-Res Orthophoto Survey (City of Kingston GIS)"),
+]
+_KINGSTON_HUBS = [
+    (44.2312, -76.4860, "Downtown Kingston & City Hall, ON", 2),
+    (44.2305, -76.4620, "Fort Henry & Royal Military College, Kingston, ON", 2),
+    (44.2253, -76.4951, "Queen's University & Sydenham Ward, Kingston, ON", 1),
+    (44.2190, -76.5160, "Portsmouth Village & Olympic Harbour, Kingston, ON", 2),
+    (44.2440, -76.4880, "Inner Harbour & Skeleton Park, Kingston, ON", 1),
+    (44.2410, -76.4530, "Barriefield Heritage Village, Kingston, ON", 2),
+    (44.2620, -76.4670, "CF Base Kingston & Rideau Heights, ON", 2),
+    (44.2930, -76.4420, "Kingston Mills & Rideau Canal Locks, ON", 1),
+    (44.2540, -76.5260, "Cataraqui & Polson Park, Kingston, ON", 2),
+    (44.2660, -76.5650, "West End & Cataraqui Centre, Kingston, ON", 2),
+    (44.2260, -76.5620, "Reddendale & Lake Ontario Park, Kingston, ON", 2),
+    (44.2250, -76.5970, "Kingston Airport & Collins Bay, ON", 2),
+    (44.2480, -76.6150, "Bayridge & Westbrook, Kingston, ON", 2),
+    (44.2130, -76.6520, "Amherstview & Loyalist Parkway, ON", 1),
+    (44.1980, -76.4410, "Marysville & Wolfe Island Ferry, Kingston, ON", 1),
+]
+
+
+def build_kingstonaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[268/270] Building City of Kingston GIS — Historic Aerial Photography of Kingston, ON (1953–1998)...", flush=True)
+    cache_file = (raw_cache / "kingstonaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_hub_cells(_KINGSTON_HUBS, half_lat=0.0046, step_mult=2.15, wms_order=False)
+        print(f"    [Kingston ON] Probing {len(cells):,} candidate cells across {len(KINGSTON_SURVEYS)} surveys...", flush=True)
+        rows = []
+        for rkey, svc, yr_lbl, yr_int, desc in KINGSTON_SURVEYS:
+            def _chk_kgn(c, _svc=svc, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, bb = c
+                u = (
+                    f"{KINGSTON_GIS_BASE}/{_svc}/MapServer/export"
+                    f"?bbox={bb}&bboxSR=4326&imageSR=3857&size=128,128&format=jpg&f=image"
+                )
+                if _probe_nonblank_stdlib(u, max_white=0.03, max_black=0.03, min_std=24.0, min_bytes=2600, timeout=18, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "bb": bb}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=8) as pool:
+                for res in pool.map(_chk_kgn, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [Kingston ON] {yr_lbl}: {ok:,}/{len(cells):,} verified crisp frames", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']}", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 480, 480, r["bb"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, svc, _yrl, _yri, _desc in KINGSTON_SURVEYS:
+        url_rules[rkey] = {
+            "thumb": f"{KINGSTON_GIS_BASE}/{svc}/MapServer/export?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=256,256&format=jpg&f=image",
+            "preview": f"{KINGSTON_GIS_BASE}/{svc}/MapServer/export?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=480,480&format=jpg&f=image",
+            "full": f"{KINGSTON_GIS_BASE}/{svc}/MapServer/export?bbox={{v0}}&bboxSR=4326&imageSR=3857&size=640,640&format=jpg&f=image",
+            "page": f"{KINGSTON_GIS_BASE}/{svc}/MapServer",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "kingstonaerials",
+        "title": "City of Kingston GIS — Historic Aerial Photography of Kingston, Ontario (1953–1998)",
+        "shortTitle": "Kingston ON Historic Aerials (1953–1998)",
+        "badge": "KGN",
+        "city": "Kingston, Ontario, Canada — Downtown, Fort Henry (UNESCO), RMC, Queen's University, Portsmouth Harbour, Barriefield, Rideau Canal & Cataraqui",
+        "sourceUrl": "https://opendatakingston.cityofkingston.ca/",
+        "publisher": "City of Kingston — Geographic Information Systems & Open Data",
+        "rights": (
+            "Eight strictly pre-2000 municipal historical aerial photography surveys (1953, 1957, 1966, 1970, 1978, 1984, 1990 & 1998) "
+            "openly served via City of Kingston public ArcGIS REST imagery services (Open Government Licence — Kingston)."
+        ),
+        "center": [44.238, -76.505],
+        "zoom": 12,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 269. NSW Spatial Services — Historic Aerial Photography Archive (HAPE, 1947–1998, Australia)
+NSW_HAPE_BASE = "https://portal.spatial.nsw.gov.au/tileservices/Hosted"
+NSW_HAPE_SURVEYS = [
+    ("nsw47", "HistoricalImagery1947", "1947", 1947, "1947 Postwar B&W Aerial Survey (NSW Spatial Services HAPE, CC BY 4.0)"),
+    ("nsw55", "HistoricalImagery1955", "1955", 1955, "1955 Historic B&W Aerial Survey (NSW Spatial Services HAPE, CC BY 4.0)"),
+    ("nsw55w", "HistoricalImageryWollongongCityCouncil1955", "1955", 1955, "1955 Wollongong City Council B&W Aerial Survey (NSW HAPE, CC BY 4.0)"),
+    ("nsw65", "HistoricalImagery1965", "1965", 1965, "1965 Historic B&W Aerial Survey (NSW Spatial Services HAPE, CC BY 4.0)"),
+    ("nsw70", "HistoricalImagery1970", "1970", 1970, "1970 Historic B&W Aerial Survey (NSW Spatial Services HAPE, CC BY 4.0)"),
+    ("nsw75", "HistoricalImagery1975", "1975", 1975, "1975 Historic B&W Aerial Survey (NSW Spatial Services HAPE, CC BY 4.0)"),
+    ("nsw86", "HistoricalImagery1986", "1986", 1986, "1986 Vintage Color Aerial Survey (NSW Spatial Services HAPE, CC BY 4.0)"),
+    ("nsw91", "HistoricalImagery1991", "1991", 1991, "1991 Color Aerial Survey (NSW Spatial Services HAPE, CC BY 4.0)"),
+    ("nsw94", "HistoricalImagery1994", "1994", 1994, "1994 High-Res Color Aerial Survey (NSW Spatial Services HAPE, CC BY 4.0)"),
+    ("nsw98", "HistoricalImagery1998", "1998", 1998, "1998 Color Aerial Survey (NSW Spatial Services HAPE, CC BY 4.0)"),
+]
+_NSW_HAPE_HUBS = [
+    (-33.8688, 151.2093, "Sydney CBD, Circular Quay & Darling Harbour, NSW", 2),
+    (-33.8390, 151.2070, "North Sydney, Neutral Bay & Mosman, NSW", 1),
+    (-33.7970, 151.2870, "Manly & Northern Beaches, Sydney, NSW", 1),
+    (-33.8915, 151.2767, "Bondi, Paddington & Eastern Suburbs, Sydney, NSW", 1),
+    (-33.9461, 151.1772, "Sydney Airport, Mascot & Botany Bay, NSW", 2),
+    (-33.8150, 151.0011, "Parramatta & Parramatta Park, NSW", 2),
+    (-33.8480, 151.0720, "Homebush, Strathfield & Ryde, NSW", 2),
+    (-33.7740, 151.1150, "Macquarie Park, Epping & Chatswood, NSW", 2),
+    (-33.9180, 151.0340, "Bankstown & Hurstville, Sydney, NSW", 2),
+    (-33.9200, 150.9230, "Liverpool & Fairfield, Sydney, NSW", 2),
+    (-33.7510, 150.6940, "Penrith & Nepean River, NSW", 2),
+    (-34.0650, 150.8140, "Campbelltown & Macarthur, NSW", 1),
+    (-34.0540, 151.1520, "Cronulla & Sutherland Shire, NSW", 1),
+    (-34.4278, 150.8931, "Wollongong CBD & Flagstaff Hill, NSW", 2),
+    (-34.4780, 150.9030, "Port Kembla & Lake Illawarra, NSW", 2),
+    (-34.3750, 150.9020, "Corrimal, Bulli & Thirroul, Illawarra, NSW", 1),
+    (-32.9283, 151.7817, "Newcastle CBD, Harbour & Nobbys Beach, NSW", 2),
+    (-32.9680, 151.6950, "Charlestown, Kotara & Lake Macquarie, NSW", 2),
+    (-33.4250, 151.3410, "Gosford & Central Coast, NSW", 1),
+]
+
+
+def build_nswhape(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[269/270] Building NSW Spatial Services — Historic Aerial Photography Archive (HAPE, 1947–1998)...", flush=True)
+    cache_file = (raw_cache / "nswhape_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        cells = _build_wm_tile_cells(_NSW_HAPE_HUBS, zoom=15, step=2, xy_order=False)
+        print(f"    [NSW HAPE] Probing {len(cells):,} candidate z15 tiles across {len(NSW_HAPE_SURVEYS)} surveys...", flush=True)
+        rows = []
+        for rkey, svc, yr_lbl, yr_int, desc in NSW_HAPE_SURVEYS:
+            def _chk_nsw(c, _svc=svc, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, rc = c
+                if _rk == "nsw55w" and not (-34.60 <= lat <= -34.25):
+                    return None
+                u = f"{NSW_HAPE_BASE}/{_svc}/MapServer/tile/15/{rc}"
+                if _probe_nonblank_stdlib(u, max_white=0.03, max_black=0.03, min_std=24.0, min_bytes=5000, timeout=16, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "rc": rc}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=12) as pool:
+                for res in pool.map(_chk_nsw, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [NSW HAPE] {yr_lbl} ({svc}): {ok:,}/{len(cells):,} verified crisp tiles", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']}", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 256, 256, r["rc"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, svc, _yrl, _yri, _desc in NSW_HAPE_SURVEYS:
+        tpl = f"{NSW_HAPE_BASE}/{svc}/MapServer/tile/15/{{v0}}"
+        url_rules[rkey] = {
+            "thumb": tpl,
+            "preview": tpl,
+            "full": tpl,
+            "page": "https://portal.spatial.nsw.gov.au/portal/home/item.html?id=2164e4ce151344c0ab8aacd0c4ab07fb",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "nswhape",
+        "title": "NSW Spatial Services — Historic Aerial Photography Archive (HAPE, 1947–1998, Australia)",
+        "shortTitle": "NSW Historic Aerials (HAPE 1947–1998)",
+        "badge": "NSWH",
+        "city": "New South Wales, Australia — Sydney, Parramatta, Wollongong, Port Kembla, Newcastle, Central Coast, Penrith, Liverpool & Campbelltown",
+        "sourceUrl": "https://portal.spatial.nsw.gov.au/portal/home/item.html?id=2164e4ce151344c0ab8aacd0c4ab07fb",
+        "publisher": "Spatial Services, NSW Department of Customer Service (CC BY 4.0 Australia)",
+        "rights": (
+            "Multi-decade strictly pre-2000 historical aerial photography mosaics across Greater Sydney, Wollongong/Illawarra, "
+            "Central Coast & Newcastle (1947, 1955, 1965, 1970, 1975, 1986, 1991, 1994 & 1998; distinct from 1943 SIX Maps), "
+            "openly licensed under CC BY 4.0 Australia via NSW Spatial Services."
+        ),
+        "center": [-33.86, 151.08],
+        "zoom": 9,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
+# 270. Environment Canterbury (Canterbury Maps) — Historic Decadal Aerial Mosaics (1940–1999, New Zealand)
+CANTERBURY_TILES_BASE = "https://tiles.arcgis.com/tiles/RNxkQaMWQcgbiF98/arcgis/rest/services"
+CANTERBURY_NZTM_ORIGIN_X = -4020900.0
+CANTERBURY_NZTM_ORIGIN_Y = 19998100.0
+CANTERBURY_NZTM_Z16_RES = 2.388657133974685  # exact level 16 resolution (m/px)
+CANTERBURY_SURVEYS = [
+    ("cb40", "Canterbury_Imagery_1940_to_1944_Update", "1940–1944", 1942, "1940–1944 WWII Historic B&W Aerial Mosaic (Environment Canterbury, CC BY 4.0)"),
+    ("cb45", "Canterbury_Imagery_1945_to_1949", "1945–1949", 1947, "1945–1949 Postwar Historic B&W Aerial Mosaic (Environment Canterbury, CC BY 4.0)"),
+    ("cb55", "Cache_Canterbury_Imagery_1955_1959_Update", "1955–1959", 1957, "1955–1959 Historic B&W Aerial Mosaic (Environment Canterbury, CC BY 4.0)"),
+    ("cb65", "Canterbury_Imagery_1965_to_1969Update", "1965–1969", 1967, "1965–1969 Historic B&W Aerial Mosaic (Environment Canterbury, CC BY 4.0)"),
+    ("cb70", "Canterbury_Imagery_1970_to_1974Update", "1970–1974", 1972, "1970–1974 Historic B&W Aerial Mosaic (Environment Canterbury, CC BY 4.0)"),
+    ("cb75", "Canterbury_Imagery_1975_to_1979Update", "1975–1979", 1977, "1975–1979 Historic B&W Aerial Mosaic (Environment Canterbury, CC BY 4.0)"),
+    ("cb80", "Canterbury_Imagery_1980_to_1984Update", "1980–1984", 1982, "1980–1984 Historic B&W Aerial Mosaic (Environment Canterbury, CC BY 4.0)"),
+    ("cb90", "Canterbury_Imagery_1990_to_1994", "1990–1994", 1992, "1990–1994 Historic B&W Aerial Mosaic (Environment Canterbury, CC BY 4.0)"),
+    ("cb95", "Canterbury_Imagery_1995_to_1999", "1995–1999", 1997, "1995–1999 Pre-Earthquake Color Aerial Mosaic (Environment Canterbury, CC BY 4.0)"),
+]
+_CANTERBURY_HUBS = [
+    (-43.5309, 172.6365, "Christchurch Central & Cathedral Square, NZ", 2),
+    (-43.5310, 172.5980, "Riccarton, Hagley Park & Addington, Christchurch, NZ", 2),
+    (-43.4950, 172.6100, "Papanui, Merivale & St Albans, Christchurch, NZ", 2),
+    (-43.5350, 172.6750, "Linwood, Woolston & Ferrymead, Christchurch, NZ", 2),
+    (-43.5070, 172.7250, "New Brighton & Pier, Christchurch, NZ", 1),
+    (-43.5680, 172.7550, "Sumner & Redcliffs, Christchurch, NZ", 1),
+    (-43.5430, 172.5360, "Hornby & Sockburn, Christchurch, NZ", 1),
+    (-43.5780, 172.6250, "Cashmere & Port Hills, Christchurch, NZ", 1),
+    (-43.6030, 172.7190, "Lyttelton Harbour & Port, Canterbury, NZ", 1),
+    (-43.3040, 172.5960, "Rangiora, North Canterbury, NZ", 2),
+    (-43.3830, 172.6560, "Kaiapoi & Waimakariri River, Canterbury, NZ", 1),
+    (-43.5940, 172.3820, "Rolleston & Selwyn, Canterbury, NZ", 1),
+    (-43.6410, 172.4860, "Lincoln & University, Canterbury, NZ", 1),
+    (-43.9030, 171.7490, "Ashburton, Mid Canterbury, NZ", 2),
+    (-44.3970, 171.2550, "Timaru CBD & Caroline Bay, South Canterbury, NZ", 2),
+    (-43.8035, 172.9685, "Akaroa Harbour, Banks Peninsula, NZ", 1),
+    (-44.0920, 171.2440, "Geraldine, South Canterbury, NZ", 1),
+    (-44.2440, 171.2800, "Temuka, South Canterbury, NZ", 1),
+]
+
+
+def _latlng_to_nztm2000(lat: float, lng: float) -> tuple[float, float]:
+    """Convert WGS84/NZGD2000 (lat, lng) to NZTM2000 (EPSG:2193) (Easting, Northing)."""
+    a = 6378137.0
+    f = 1.0 / 298.257222101
+    e2 = 2.0 * f - f * f
+    ep2 = e2 / (1.0 - e2)
+    k0 = 0.9996
+    lon0 = math.radians(173.0)
+    phi = math.radians(lat)
+    lam = math.radians(lng)
+    sinp, cosp, tanp = math.sin(phi), math.cos(phi), math.tan(phi)
+    nu = a / math.sqrt(1.0 - e2 * sinp * sinp)
+    t = tanp * tanp
+    c = ep2 * cosp * cosp
+    aa = cosp * (lam - lon0)
+    m = a * (
+        (1.0 - e2 / 4.0 - 3.0 * e2**2 / 64.0 - 5.0 * e2**3 / 256.0) * phi
+        - (3.0 * e2 / 8.0 + 3.0 * e2**2 / 32.0 + 45.0 * e2**3 / 1024.0) * math.sin(2.0 * phi)
+        + (15.0 * e2**2 / 256.0 + 45.0 * e2**3 / 1024.0) * math.sin(4.0 * phi)
+        - (35.0 * e2**3 / 3072.0) * math.sin(6.0 * phi)
+    )
+    easting = 1600000.0 + k0 * nu * (
+        aa + (1.0 - t + c) * aa**3 / 6.0 + (5.0 - 18.0 * t + t * t + 72.0 * c - 58.0 * ep2) * aa**5 / 120.0
+    )
+    northing = 10000000.0 + k0 * (
+        m
+        + nu
+        * tanp
+        * (
+            aa**2 / 2.0
+            + (5.0 - t + 9.0 * c + 4.0 * c * c) * aa**4 / 24.0
+            + (61.0 - 58.0 * t + t * t + 600.0 * c - 330.0 * ep2) * aa**6 / 720.0
+        )
+    )
+    return easting, northing
+
+
+def _nztm2000_to_latlng(easting: float, northing: float) -> tuple[float, float]:
+    """Convert NZTM2000 (EPSG:2193) (Easting, Northing) back to WGS84/NZGD2000 (lat, lng)."""
+    a = 6378137.0
+    f = 1.0 / 298.257222101
+    e2 = 2.0 * f - f * f
+    ep2 = e2 / (1.0 - e2)
+    e1 = (1.0 - math.sqrt(1.0 - e2)) / (1.0 + math.sqrt(1.0 - e2))
+    k0 = 0.9996
+    m = (northing - 10000000.0) / k0
+    mu = m / (a * (1.0 - e2 / 4.0 - 3.0 * e2**2 / 64.0 - 5.0 * e2**3 / 256.0))
+    phi1 = (
+        mu
+        + (3.0 * e1 / 2.0 - 27.0 * e1**3 / 32.0) * math.sin(2.0 * mu)
+        + (21.0 * e1**2 / 16.0 - 55.0 * e1**4 / 32.0) * math.sin(4.0 * mu)
+        + (151.0 * e1**3 / 96.0) * math.sin(6.0 * mu)
+        + (1097.0 * e1**4 / 512.0) * math.sin(8.0 * mu)
+    )
+    sinp, cosp, tanp = math.sin(phi1), math.cos(phi1), math.tan(phi1)
+    n1 = a / math.sqrt(1.0 - e2 * sinp * sinp)
+    r1 = a * (1.0 - e2) / ((1.0 - e2 * sinp * sinp) ** 1.5)
+    t1 = tanp * tanp
+    c1 = ep2 * cosp * cosp
+    d = (easting - 1600000.0) / (n1 * k0)
+    lat = phi1 - (n1 * tanp / r1) * (
+        d**2 / 2.0
+        - (5.0 + 3.0 * t1 + 10.0 * c1 - 4.0 * c1**2 - 9.0 * ep2) * d**4 / 24.0
+        + (61.0 + 90.0 * t1 + 298.0 * c1 + 45.0 * t1**2 - 252.0 * ep2 - 3.0 * c1**2) * d**6 / 720.0
+    )
+    lng = math.radians(173.0) + (
+        d
+        - (1.0 + 2.0 * t1 + c1) * d**3 / 6.0
+        + (5.0 - 2.0 * c1 + 28.0 * t1 - 3.0 * c1**2 + 8.0 * ep2 + 24.0 * t1**2) * d**5 / 120.0
+    ) / cosp
+    return round(math.degrees(lat), 5), round(math.degrees(lng), 5)
+
+
+def build_canterburyaerials(out_dir: Path, raw_cache: Path | None) -> dict:
+    print("\n[270/270] Building Environment Canterbury — Historic Decadal Aerial Mosaics (1940–1999, NZ)...", flush=True)
+    cache_file = (raw_cache / "canterburyaerials_raw.json") if raw_cache else None
+    if cache_file and cache_file.exists():
+        print(f"  Using cached {cache_file.name} ({cache_file.stat().st_size / (1024*1024):.2f} MB)", flush=True)
+        rows = json.loads(cache_file.read_text(encoding="utf-8"))
+    else:
+        tile_span_m = CANTERBURY_NZTM_Z16_RES * 256.0
+        seen_rc: set[tuple[int, int]] = set()
+        cells: list[tuple[str, float, float, str, str]] = []
+        for hlat, hlng, place, rad in _CANTERBURY_HUBS:
+            e0, n0 = _latlng_to_nztm2000(hlat, hlng)
+            c0 = int((e0 - CANTERBURY_NZTM_ORIGIN_X) / tile_span_m)
+            r0 = int((CANTERBURY_NZTM_ORIGIN_Y - n0) / tile_span_m)
+            for dr in range(-rad, rad + 1):
+                for dc in range(-rad, rad + 1):
+                    rr = r0 + dr * 2
+                    cc = c0 + dc * 2
+                    if (rr, cc) in seen_rc:
+                        continue
+                    seen_rc.add((rr, cc))
+                    ec = CANTERBURY_NZTM_ORIGIN_X + (cc + 0.5) * tile_span_m
+                    nc = CANTERBURY_NZTM_ORIGIN_Y - (rr + 0.5) * tile_span_m
+                    lat, lng = _nztm2000_to_latlng(ec, nc)
+                    cells.append((f"r{rr}_c{cc}", lat, lng, place, f"{rr}/{cc}"))
+        print(f"    [Canterbury NZ] Probing {len(cells):,} candidate NZTM z16 tiles across {len(CANTERBURY_SURVEYS)} surveys...", flush=True)
+        rows = []
+        for rkey, svc, yr_lbl, yr_int, desc in CANTERBURY_SURVEYS:
+            def _chk_cb(c, _svc=svc, _rk=rkey, _yrl=yr_lbl, _yri=yr_int, _desc=desc):
+                cid, lat, lng, place, rc = c
+                u = f"{CANTERBURY_TILES_BASE}/{_svc}/MapServer/tile/16/{rc}"
+                if _probe_nonblank_stdlib(u, max_white=0.03, max_black=0.03, min_std=24.0, min_bytes=5500, timeout=16, retries=2):
+                    return {"cid": cid, "rk": _rk, "yrl": _yrl, "yri": _yri, "desc": _desc, "lat": lat, "lng": lng, "pl": place, "rc": rc}
+                return None
+
+            ok = 0
+            with ThreadPoolExecutor(max_workers=12) as pool:
+                for res in pool.map(_chk_cb, cells):
+                    if res is not None:
+                        rows.append(res)
+                        ok += 1
+            print(f"    [Canterbury NZ] {yr_lbl}: {ok:,}/{len(cells):,} verified crisp tiles", flush=True)
+        if cache_file:
+            cache_file.parent.mkdir(parents=True, exist_ok=True)
+            cache_file.write_text(json.dumps(rows, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
+
+    buckets = defaultdict(list)
+    seen = set()
+    for r in rows:
+        pid = f"{r['rk']}_{r['cid']}"
+        if pid in seen:
+            continue
+        seen.add(pid)
+        lat, lng = float(r["lat"]), float(r["lng"])
+        title_s = clean_str(f"{r['pl']} — {r['yrl']} Historic Aerial", max_len=145)
+        notes = clean_str(f"{r['pl']} · {r['desc']}", max_len=185)
+        buckets[(round(lat, 5), round(lng, 5))].append([pid, title_s, r["yrl"], int(r["yri"]), notes, 256, 256, r["rc"], r["rk"], None])
+
+    url_rules = {}
+    for rkey, svc, _yrl, _yri, _desc in CANTERBURY_SURVEYS:
+        tpl = f"{CANTERBURY_TILES_BASE}/{svc}/MapServer/tile/16/{{v0}}"
+        url_rules[rkey] = {
+            "thumb": tpl,
+            "preview": tpl,
+            "full": tpl,
+            "page": "https://mapviewer.canterburymaps.govt.nz/",
+        }
+
+    locations = pack_locations(buckets)
+    count = sum(len(loc[2]) for loc in locations)
+    payload = {
+        "slug": "canterburyaerials",
+        "title": "Environment Canterbury (Canterbury Maps) — Historic Decadal Aerial Mosaics (1940–1999, New Zealand)",
+        "shortTitle": "Canterbury NZ Historic Aerials (1940–1999)",
+        "badge": "CANZ",
+        "city": "Canterbury, South Island, New Zealand — Pre-Earthquake Christchurch, Lyttelton, New Brighton, Sumner, Rangiora, Kaiapoi, Ashburton, Timaru & Akaroa",
+        "sourceUrl": "https://mapviewer.canterburymaps.govt.nz/",
+        "publisher": "Environment Canterbury Regional Council / Canterbury Maps (CC BY 4.0 NZ)",
+        "rights": (
+            "Nine strictly pre-2000 multi-year vertical aerial photography mosaics (1940–1944, 1945–1949, 1955–1959, 1965–1969, "
+            "1970–1974, 1975–1979, 1980–1984, 1990–1994 & 1995–1999; distinct from Canterbury Maps oblique & flood archives) "
+            "preserving pre-2011 earthquake Christchurch and Canterbury towns under CC BY 4.0 NZ."
+        ),
+        "center": [-43.55, 172.58],
+        "zoom": 9,
+        "generatedAt": now_iso(),
+        "totalCatalogPhotos": count,
+        "geolocatedCount": count,
+        "uniqueLocationCount": len(locations),
+        "urlRules": url_rules,
+        "locations": locations,
+    }
+    return write_archive(out_dir, payload)
+
+
 BUILDERS = {
     "oldsf": build_oldsf,
     "oldnyc": build_oldnyc,
@@ -38622,6 +39055,9 @@ BUILDERS = {
     "mppfrance": build_mppfrance,
     "bundesarchiv": build_bundesarchiv,
     "ethfriedli": build_ethfriedli,
+    "kingstonaerials": build_kingstonaerials,
+    "nswhape": build_nswhape,
+    "canterburyaerials": build_canterburyaerials,
 }
 
 
